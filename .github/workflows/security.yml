@@ -2,10 +2,17 @@
 #
 # Joshua's scope ruling: the deep scanning machinery (Semgrep, OSV,
 # audit surfacing) belongs on the complex coded applications; this repo
-# — a static marketing site + Worker — gets the light tier: gitleaks
-# only, because a leaked key in any repo is a five-minute install
-# against a catastrophic find. This repo's real scrutiny is the Pass 3
-# review of its money path.
+# — a static marketing site + Worker — gets the light tier: a secret
+# scanner only, because a leaked key in any repo is a five-minute
+# install against a catastrophic find. This repo's real scrutiny is
+# the Pass 3 review of its money path.
+#
+# SCANNER CHOICE: Betterleaks (the gitleaks author's successor; gitleaks
+# is feature-frozen upstream as of v8.30.1). Evaluated first per the
+# fleet research update: pinned release + checksum verified against
+# upstream's published checksums, CLI flags are drop-in compatible
+# (--log-opts / --redact / --report-format / --report-path), JSON report
+# shape matches. Run as a direct binary step — no action wrapper.
 #
 # POSTURE: report-first. Findings land in the job summary + artifact;
 # nothing blocks a merge. Blocking thresholds are a later decision.
@@ -24,7 +31,7 @@ on:
       - '.github/workflows/security.yml'
   schedule:
     # Weekly full sweep (Mondays 14:00 UTC): ignores the path filters
-    # above and gitleaks walks the full history.
+    # above and the scanner walks the full history.
     - cron: '0 14 * * 1'
   workflow_dispatch:
 
@@ -36,8 +43,8 @@ permissions:
   contents: read
 
 jobs:
-  gitleaks:
-    name: Gitleaks (secrets)
+  secrets:
+    name: Betterleaks (secrets)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,14 +52,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install gitleaks (pinned version, checksum-verified)
+      - name: Install Betterleaks (pinned version, checksum-verified)
         run: |
-          GL_VERSION=8.30.1
-          GL_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-          curl -sSfL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GL_VERSION}/gitleaks_${GL_VERSION}_linux_x64.tar.gz"
-          echo "${GL_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
-          /tmp/gitleaks version
+          BL_VERSION=1.10.0
+          BL_SHA256=9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe
+          curl -sSfL -o /tmp/betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v${BL_VERSION}/betterleaks_${BL_VERSION}_linux_x64.tar.gz"
+          echo "${BL_SHA256}  /tmp/betterleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/betterleaks.tar.gz -C /tmp betterleaks
+          /tmp/betterleaks version
 
       # Report-first: findings are counted into the job summary and the
       # JSON report is kept as an artifact; the step never fails the run.
@@ -66,24 +73,24 @@ jobs:
           else
             LOG_OPTS="--log-opts=HEAD"
           fi
-          /tmp/gitleaks git --redact --report-format json --report-path /tmp/gitleaks.json $LOG_OPTS . || true
+          /tmp/betterleaks git --redact --report-format json --report-path /tmp/betterleaks.json $LOG_OPTS . || true
           node -e "
             const fs = require('fs');
             let n = 0, rules = {};
             try {
-              const r = JSON.parse(fs.readFileSync('/tmp/gitleaks.json', 'utf8'));
+              const r = JSON.parse(fs.readFileSync('/tmp/betterleaks.json', 'utf8'));
               n = r.length;
               for (const f of r) rules[f.RuleID] = (rules[f.RuleID] || 0) + 1;
             } catch (e) { /* no report file = clean run */ }
-            const lines = ['## Gitleaks — ' + n + ' finding(s)'];
+            const lines = ['## Betterleaks — ' + n + ' finding(s)'];
             for (const [k, v] of Object.entries(rules)) lines.push('- ' + k + ': ' + v);
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
-            console.log('gitleaks findings:', n);
+            console.log('betterleaks findings:', n);
           "
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gitleaks-report
-          path: /tmp/gitleaks.json
+          name: betterleaks-report
+          path: /tmp/betterleaks.json
           if-no-files-found: ignore
