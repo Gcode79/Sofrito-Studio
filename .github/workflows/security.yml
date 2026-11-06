@@ -1,12 +1,14 @@
-# Sofrito Studio — security scanning (standard CI set, installed 2026-11-05
-# on Joshua's fleet-wide approval).
+# Sofrito Studio — security scanning, LIGHT TIER (2026-11-05).
 #
-# POSTURE: report-first. Every scanner publishes a job summary + artifact;
-# NOTHING in this workflow blocks a merge. Blocking thresholds are a later
-# decision. Scope: the app code lives under pivot-site/ (the Worker source
-# is pivot-site/src, the public scripts pivot-site/public/js, the only
-# dependency manifest is pivot-site/package-lock.json), so the scanners
-# aim there; gitleaks additionally walks git history, where secrets hide.
+# Joshua's scope ruling: the deep scanning machinery (Semgrep, OSV,
+# audit surfacing) belongs on the complex coded applications; this repo
+# — a static marketing site + Worker — gets the light tier: gitleaks
+# only, because a leaked key in any repo is a five-minute install
+# against a catastrophic find. This repo's real scrutiny is the Pass 3
+# review of its money path.
+#
+# POSTURE: report-first. Findings land in the job summary + artifact;
+# nothing blocks a merge. Blocking thresholds are a later decision.
 name: Security
 
 on:
@@ -21,8 +23,8 @@ on:
       - 'pivot-site/**'
       - '.github/workflows/security.yml'
   schedule:
-    # Weekly full sweep (Mondays 14:00 UTC). Scheduled runs ignore the
-    # path filters above and gitleaks walks the full history.
+    # Weekly full sweep (Mondays 14:00 UTC): ignores the path filters
+    # above and gitleaks walks the full history.
     - cron: '0 14 * * 1'
   workflow_dispatch:
 
@@ -84,135 +86,4 @@ jobs:
         with:
           name: gitleaks-report
           path: /tmp/gitleaks.json
-          if-no-files-found: ignore
-
-  semgrep:
-    name: Semgrep (SAST, p/default)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Semgrep (pinned)
-        run: pipx install semgrep==1.184.0 || pip install semgrep==1.184.0
-
-      # Scope: the Worker source + the public scripts — the repo's real
-      # JavaScript. Static HTML/CSS carries no SAST surface.
-      - name: Scan (report-first)
-        run: |
-          semgrep scan --config p/default --json --output /tmp/semgrep.json \
-            pivot-site/src pivot-site/public/js || true
-          node -e "
-            const fs = require('fs');
-            let n = 0; const sev = {};
-            try {
-              const r = JSON.parse(fs.readFileSync('/tmp/semgrep.json', 'utf8'));
-              n = (r.results || []).length;
-              for (const f of r.results || []) {
-                const s = (f.extra && f.extra.severity) || 'unknown';
-                sev[s] = (sev[s] || 0) + 1;
-              }
-            } catch (e) {}
-            const lines = ['## Semgrep (p/default) — ' + n + ' finding(s)'];
-            for (const [k, v] of Object.entries(sev)) lines.push('- ' + k + ': ' + v);
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
-            console.log('semgrep findings:', n);
-          "
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: semgrep-report
-          path: /tmp/semgrep.json
-          if-no-files-found: ignore
-
-  osv-scanner:
-    name: OSV-Scanner (dependencies)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install OSV-Scanner (pinned version, checksum-verified)
-        run: |
-          OSV_VERSION=2.7.0
-          OSV_SHA256=160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
-          curl -sSfL -o /tmp/osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
-          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
-          chmod +x /tmp/osv-scanner
-          /tmp/osv-scanner --version
-
-      # Scope: the repo's only dependency manifest.
-      - name: Scan lockfile (report-first)
-        run: |
-          /tmp/osv-scanner scan source --lockfile pivot-site/package-lock.json \
-            --format json --output-file /tmp/osv.json || true
-          node -e "
-            const fs = require('fs');
-            let n = 0; const pkgs = {};
-            try {
-              const r = JSON.parse(fs.readFileSync('/tmp/osv.json', 'utf8'));
-              for (const res of r.results || []) {
-                for (const p of res.packages || []) {
-                  const v = (p.vulnerabilities || []).length;
-                  n += v;
-                  if (v) pkgs[p.package.name] = (pkgs[p.package.name] || 0) + v;
-                }
-              }
-            } catch (e) {}
-            const lines = ['## OSV-Scanner — ' + n + ' known vulnerabilities'];
-            for (const [k, v] of Object.entries(pkgs)) lines.push('- ' + k + ': ' + v);
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
-            console.log('osv vulnerabilities:', n);
-          "
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: osv-report
-          path: /tmp/osv.json
-          if-no-files-found: ignore
-
-  npm-audit:
-    name: npm audit (report-only)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: pivot-site
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: pivot-site/package-lock.json
-
-      - name: Install dependencies (for the audit)
-        run: npm ci
-
-      # Report-only by design (mise-portal pattern): counts land in the
-      # job summary; this step can never fail the build.
-      - name: Dependency audit (report-only)
-        run: |
-          npm audit --json > /tmp/audit.json || true
-          node -e "
-            const fs = require('fs');
-            try {
-              const a = JSON.parse(fs.readFileSync('/tmp/audit.json', 'utf8'));
-              const v = (a.metadata && a.metadata.vulnerabilities) || {};
-              const line = '## npm audit — critical=' + (v.critical ?? 0) + ' high=' + (v.high ?? 0) + ' moderate=' + (v.moderate ?? 0) + ' low=' + (v.low ?? 0) + ' total=' + (v.total ?? 0);
-              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
-              console.log(line);
-            } catch (e) {
-              console.log('npm audit: output could not be summarized.');
-            }
-          "
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: npm-audit-report
-          path: /tmp/audit.json
           if-no-files-found: ignore
