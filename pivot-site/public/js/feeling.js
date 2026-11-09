@@ -32,6 +32,33 @@
     revealEls.forEach(function(el){ el.classList.add("fs-in"); });
   }
 
+  /* ---------- demos portfolio reveals (Option B; Design spec §11.2) ----------
+     Header block as one unit, then each .pf-row; grid stagger is 80ms x
+     DOM index on the IO fallback path; on the scroll-timeline path each
+     element's own view() entry conducts it. The stock loop above also
+     marks div.pf itself fs-reveal; the section's CSS suppresses the
+     wrapper so only these targets animate. No-op if #demos is absent. */
+  var pfTargets = [];
+  var pfHead = document.querySelector("#demos .pf-head");
+  if (pfHead) pfTargets.push({ el: pfHead, delay: 0 });
+  document.querySelectorAll("#demos .pf-row").forEach(function(row, i){
+    pfTargets.push({ el: row, delay: i * 80 });
+  });
+  pfTargets.forEach(function(t){ t.el.classList.add("fs-reveal"); });
+  if (!supportsView && "IntersectionObserver" in window && !reduced){
+    var pfIo = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting){ e.target.classList.add("fs-in"); pfIo.unobserve(e.target); }
+      });
+    }, { threshold: 0.12 });
+    pfTargets.forEach(function(t){
+      t.el.style.transitionDelay = t.delay + "ms";
+      pfIo.observe(t.el);
+    });
+  } else {
+    pfTargets.forEach(function(t){ t.el.classList.add("fs-in"); });
+  }
+
   if (reduced) {
     /* JS layer off: no entrance, no demo, no parallax, no magnetic.
        The pop-out card still works (it is a destination, not decoration),
