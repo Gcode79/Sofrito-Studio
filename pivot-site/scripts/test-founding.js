@@ -171,3 +171,41 @@ test('rate limit: KV counter is approximate under concurrency, and the loss is b
     `expected lost updates under concurrency, final count ${finalCount}`);
   assert.ok(refused < 10, `limiter under-enforces during a burst (refused ${refused}/20)`);
 });
+
+// ---- record ownership: owner notes survive an applicant re-post ----
+// PATCH /api/leads/:id writes the owner's CRM notes into the same
+// notes column this handler stamps with "Showcase: <link>". Before
+// the 2026-11-09 fix, a duplicate submission overwrote the column
+// unconditionally and destroyed the owner's notes.
+test('record ownership: owner CRM notes survive an applicant re-post', async () => {
+  const env = environment();
+  const first = await call(env, post(APPLICATION, '203.0.113.20'));
+  assert.equal(first.status, 201);
+  const id = (await first.json()).id;
+
+  const patch = await call(env, new Request(`https://example.test/api/leads/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer test-admin-key' },
+    body: JSON.stringify({ notes: 'Called 2026-11-09 — wants the truck wrap too.' }),
+  }));
+  assert.equal(patch.status, 200);
+
+  const repost = await call(env, post(
+    { ...APPLICATION, showcase_link: 'https://instagram.com/delgados.kitchen.new' }, '203.0.113.21'));
+  assert.equal(repost.status, 200);
+  const row = env.DB.raw.prepare('SELECT notes FROM leads WHERE id = ?').get(id);
+  assert.equal(row.notes, 'Called 2026-11-09 — wants the truck wrap too.',
+    'owner notes must not be overwritten by an applicant re-post');
+});
+
+test('record ownership: the applicant showcase stamp still refreshes when the owner has not edited notes', async () => {
+  const env = environment();
+  const first = await call(env, post(APPLICATION, '203.0.113.22'));
+  const id = (await first.json()).id;
+  const repost = await call(env, post(
+    { ...APPLICATION, showcase_link: 'https://instagram.com/delgados.kitchen.new' }, '203.0.113.23'));
+  assert.equal(repost.status, 200);
+  const row = env.DB.raw.prepare('SELECT notes FROM leads WHERE id = ?').get(id);
+  assert.equal(row.notes, 'Showcase: https://instagram.com/delgados.kitchen.new',
+    'an unedited applicant stamp refreshes to the newest showcase link');
+});

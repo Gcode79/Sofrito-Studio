@@ -31,6 +31,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 register('./html-loader.mjs', import.meta.url);
 const { REPO_EMAIL_TEMPLATES, processEmailMessage, tiktokTrack } = await import('../src/lib/email.js');
+const { sha256Hex } = await import('../src/lib/http.js');
 
 const SRC = new URL('../src/', import.meta.url);
 
@@ -198,4 +199,43 @@ test('applicant-controlled values are HTML-escaped in the founding notify', asyn
   assert.ok(!body.html.includes('<script>alert(2)</script>'), 'raw injected script must not appear');
   assert.ok(body.html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'value must appear escaped');
   assert.ok(body.html.includes('&lt;script&gt;alert(2)&lt;/script&gt;'), 'value must appear escaped');
+});
+
+// ---- 5) TikTok payload contract (audit step 4) -----------------
+// A hard-coded test_event_code ('TEST95993') shipped in every
+// production payload. The field is now environment-controlled and
+// omitted by default; user identifiers stay SHA-256 hashed with
+// the documented normalization (email trimmed + lowercased,
+// phone digits-only).
+test('tiktokTrack omits test_event_code by default and hashes user identifiers', async () => {
+  tiktokCalls = [];
+  const env = { TIKTOK_EVENTS_TOKEN: 'test-token' };
+  await tiktokTrack(env, {
+    event: 'Lead',
+    eventId: 'lead-test-1',
+    user: { email: '  Maria@Example.COM ', phone_number: '(808) 555-0142' },
+    contents: [{ content_id: 'general-enquiry', content_type: 'product' }],
+    value: 0,
+    currency: 'USD',
+  });
+  assert.equal(tiktokCalls.length, 1);
+  const evt = tiktokCalls[0].body.data[0];
+  assert.ok(!('test_event_code' in evt), 'production payload must not carry a test_event_code');
+  assert.equal(evt.user.email, await sha256Hex('maria@example.com'));
+  assert.equal(evt.user.phone_number, await sha256Hex('8085550142'));
+});
+
+test('tiktokTrack includes test_event_code only when the environment sets it', async () => {
+  tiktokCalls = [];
+  const env = { TIKTOK_EVENTS_TOKEN: 'test-token', TIKTOK_TEST_EVENT_CODE: 'TEST00000' };
+  await tiktokTrack(env, {
+    event: 'Lead',
+    eventId: 'lead-test-2',
+    user: { email: 'a@example.test' },
+    contents: [],
+    value: 0,
+    currency: 'USD',
+  });
+  assert.equal(tiktokCalls.length, 1);
+  assert.equal(tiktokCalls[0].body.data[0].test_event_code, 'TEST00000');
 });
