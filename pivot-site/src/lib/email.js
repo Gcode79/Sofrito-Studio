@@ -17,6 +17,8 @@ import followUpDay1 from '../emails/follow-up-day1.html';
 import followUpDay30 from '../emails/follow-up-day30.html';
 import followUpLeadReminder from '../emails/follow-up-lead-reminder.html';
 import formConfirm from '../emails/form-confirm.html';
+import foundingApplicationAck from '../emails/founding-application-ack.html';
+import foundingApplicationNotify from '../emails/founding-application-notify.html';
 import invoicePaidNotify from '../emails/invoice-paid-notify.html';
 import invoiceTriggerNotify from '../emails/invoice-trigger-notify.html';
 import leadWon from '../emails/lead-won.html';
@@ -49,6 +51,8 @@ const REPO_EMAIL_TEMPLATES = Object.freeze({
   'follow-up-day30.html': followUpDay30,
   'follow-up-lead-reminder.html': followUpLeadReminder,
   'form-confirm.html': formConfirm,
+  'founding-application-ack.html': foundingApplicationAck,
+  'founding-application-notify.html': foundingApplicationNotify,
   'invoice-paid-notify.html': invoicePaidNotify,
   'invoice-trigger-notify.html': invoiceTriggerNotify,
   'lead-won.html': leadWon,
