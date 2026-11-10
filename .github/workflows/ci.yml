@@ -1,7 +1,9 @@
 # Sofrito Studio CI — validates code on every push to main and every pull request.
 #
-# Green checkmark = code is syntactically valid, safe to deploy.
+# Green checkmark = the deterministic source checks passed.
 # Red X = something broke, do not deploy.
+# External-link availability runs as its own report-only job: reachability
+# of third-party sites is not a property of this source tree and never gates.
 name: Sofrito CI
 
 on:
@@ -30,11 +32,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Syntax check
+      # `npm run check` begins with `npm run lint` (see package.json), so
+      # lint runs exactly once, inside this step. A separate lint step
+      # duplicated it and was removed 2026-11-09 (audit step 3) with
+      # identical coverage preserved.
+      - name: Syntax check + lint
         run: npm run check
-
-      - name: Lint (no-undef — catches missing imports)
-        run: npm run lint
 
       - name: Queue regression tests
         run: npm run test:queue
@@ -44,3 +47,61 @@ jobs:
 
       - name: Runtime, migration, and scheduler regression tests
         run: npm run test:runtime
+
+      - name: Email template registry + rendering tests
+        run: npm run test:email
+
+      - name: Founding application lifecycle + rate-limit tests
+        run: npm run test:founding
+
+      - name: Founding status contract verification
+        run: npm run verify:founding-status
+
+      - name: Phone contract verification
+        run: npm run verify:phone-contract
+
+      - name: Homepage content contract
+        run: npm run verify:homepage
+
+      - name: CSS build-and-drift check
+        run: npm run verify:css
+
+  verify-harness:
+    # The repo-level verification harness (scripts/verify_all.py) and its
+    # contract tests. Node is present because two harness checks shell
+    # out to it (JS syntax, worker module loads).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verification harness
+        run: python3 scripts/verify_all.py
+
+      - name: Verification harness contract tests
+        run: python3 scripts/test_verify_all.py
+
+  external-links:
+    # Report only: prints the availability of the homepage's external
+    # destinations. continue-on-error keeps a third-party outage from
+    # ever failing CI; the report is read from the job log.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: External-link availability (report only, not a gate)
+        run: node pivot-site/scripts/verify-external-links.mjs
