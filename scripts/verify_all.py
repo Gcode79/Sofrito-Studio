@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
 """
-Sofrito Studio — pre-commit / pre-deploy verification harness.
+Sofrito Studio — pre-commit verification harness (repaired 2026-11-09).
 
-Runs every check the project has before anything is committed or deployed:
+Audit finding 2: the previous harness scanned roots that no longer exist
+(deploy/, cloudflare/src, mailer/, buttondown/) and counted PASS for
+checks that had scanned zero files, exiting 0 with an unbounded
+"all green — safe to commit / deploy" claim while the active
+application was never examined.
 
-  CODE      node --check on all JS        | python -m py_compile on all .py
-            PowerShell parse on all .ps1  | JSON validity on all .json
-  MARKUP    HTML well-formedness (deploy + root) for every page
-  ASSETS    every internal href/src/srcset/style-bg resolves to a real file
-  WORKFLOW  all .github/workflows referenced scripts exist, YAML parses
-  WORKER    every JS import in cloudflare/src resolves locally
-  AUTOMATION no unbounded loop/spike patterns in automation scripts
-  SEO       canonical present per page, noindex flags, sitemap URLs resolve (warnings)
-  FORMS     form fields carry autocomplete attributes (warnings)
+This repair is built on an explicit inventory of the active roots:
 
-Exit 0 = all green (safe to commit/deploy). Exit 1 = at least one failure.
+  REQUIRED ROOTS (a required root that is absent, or a required check
+  that scans zero files, is a FAILURE — never a pass):
+    pivot-site/   the application (Worker src, public site, scripts)
+    ii-site/      the Impossible Interiors static site
+    .github/workflows/, scripts/
+
+Every check prints one line:
+  CHECK <NAME>: PASS|FAIL|SKIPPED (N files scanned)
+SKIPPED is used only where a check genuinely does not apply (the
+--quick asset crawl, or an optional file class that is absent) and is
+never counted as a pass. The summary separates passed/failed/skipped,
+and the closing line states only what the checks prove: this harness
+verifies source; it does not certify deployment readiness.
 
 Usage:
   python scripts/verify_all.py                # full check (default)
-  python scripts/verify_all.py --quick        # skip the slow HTML crawl
+  python scripts/verify_all.py --quick        # skip the slow asset crawl
+  python scripts/test_verify_all.py           # contract tests for this file
 """
 import datetime
 import html.parser
@@ -39,9 +48,13 @@ for stream in (sys.stdout, sys.stderr):
 ROOT = Path(__file__).resolve().parent.parent
 QUICK = "--quick" in sys.argv
 
+PIVOT = ROOT / "pivot-site"
+II_SITE = ROOT / "ii-site"
+REQUIRED_ROOTS = [PIVOT, II_SITE]
+
 FAILURES = []
 WARNINGS = []
-PASS = 0
+RESULTS = []  # (name, status, files_scanned)
 
 
 def fail(area, msg):
@@ -52,67 +65,85 @@ def warn(area, msg):
     WARNINGS.append(f"[{area}] {msg}")
 
 
-def ok(area):
-    global PASS
-    PASS += 1
+def report(name, status, scanned):
+    RESULTS.append((name, status, scanned))
+    print(f"CHECK {name}: {status} ({scanned} files scanned)")
 
 
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, shell=False, **kw)
 
 
-def js_ext(path):
-    return path.suffix == ".js"
-
-
-def py_ext(path):
-    return path.suffix == ".py"
-
-
-def ps_ext(path):
-    return path.suffix == ".ps1"
+def files_under(base, pattern, recursive=True):
+    if not base.exists():
+        return []
+    it = base.rglob(pattern) if recursive else base.glob(pattern)
+    return sorted(p for p in it if "node_modules" not in p.parts and ".wrangler" not in p.parts)
 
 
 # ------------------------------------------------------------------
-# 1) JavaScript syntax
+# 0) Required roots inventory
 # ------------------------------------------------------------------
+def check_roots():
+    missing = [str(p.relative_to(ROOT)) for p in REQUIRED_ROOTS if not p.exists()]
+    for m in missing:
+        fail("ROOTS", f"required application root is absent: {m}")
+    report("ROOTS", "FAIL" if missing else "PASS", len(REQUIRED_ROOTS) - len(missing))
+
+
+# ------------------------------------------------------------------
+# 1) JavaScript syntax — the active application's JS
+# ------------------------------------------------------------------
+def js_files():
+    files = files_under(PIVOT / "src", "*.js")
+    files += files_under(PIVOT / "scripts", "*.js", recursive=False)
+    files += files_under(PIVOT / "scripts", "*.mjs", recursive=False)
+    files += files_under(PIVOT / "public" / "js", "*.js", recursive=False)
+    return sorted(set(files))
+
+
 def check_js():
-    files = list((ROOT / "deploy" / "js").glob("*.js")) + list((ROOT / "cloudflare" / "src").glob("*.js"))
+    files = js_files()
+    if not files:
+        fail("JS", "no JavaScript files found under pivot-site — required root empty")
+        report("JS", "FAIL", 0)
+        return
     bad = 0
-    for f in sorted(set(files)):
+    for f in files:
         r = run(["node", "--check", str(f)])
         if r.returncode != 0:
             bad += 1
             fail("JS", f"{f.relative_to(ROOT)}: {r.stderr.strip()[:200]}")
-    if not bad:
-        ok("JS")
+    report("JS", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 2) Python compile
+# 2) Python compile — repo + pivot-site scripts
 # ------------------------------------------------------------------
 def check_py():
-    dirs = ["mailer", "buttondown", "marketing", "marketing/scripts", "scripts"]
-    files = []
-    for d in dirs:
-        base = ROOT / d
-        if base.exists():
-            files += [p for p in base.rglob("*.py")]
+    files = files_under(ROOT / "scripts", "*.py") + files_under(PIVOT / "scripts", "*.py")
+    files = sorted(set(files))
+    if not files:
+        fail("PY", "no Python files found under scripts/ — required root empty")
+        report("PY", "FAIL", 0)
+        return
     bad = 0
     for f in files:
         r = run([sys.executable, "-m", "py_compile", str(f)])
         if r.returncode != 0:
             bad += 1
             fail("PY", f"{f.relative_to(ROOT)}: {r.stderr.strip()[:200]}")
-    if not bad:
-        ok("PY")
+    report("PY", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 3) PowerShell parse
+# 3) PowerShell parse — optional file class (SKIPPED when absent)
 # ------------------------------------------------------------------
 def check_ps():
-    files = list((ROOT / "scripts").glob("*.ps1")) + list((ROOT / "cloudflare").glob("*.ps1"))
+    files = files_under(ROOT / "scripts", "*.ps1", recursive=False)
+    if not files:
+        report("PS", "SKIPPED", 0)
+        return
     bad = 0
     for f in files:
         try:
@@ -128,30 +159,33 @@ def check_ps():
                 if src.count(open_ch) != src.count(close_ch):
                     bad += 1
                     fail("PS", f"{f.relative_to(ROOT)}: unbalanced {open_ch}{close_ch}")
-    if not bad:
-        ok("PS")
+    report("PS", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 4) JSON validity
+# 4) JSON validity — every JSON file outside node_modules
 # ------------------------------------------------------------------
 def check_json():
-    roots = [ROOT / "data", ROOT / "marketing" / "content"]
-    files = [p for r in roots for p in (r.glob("*.json") if r.exists() else [])]
-    files += list((ROOT / "deploy" / "data").glob("*.json"))
+    files = [p for p in ROOT.rglob("*.json")
+             if "node_modules" not in p.parts and ".git" not in p.parts
+             and ".wrangler" not in p.parts]
+    files = sorted(set(files))
+    if not files:
+        fail("JSON", "no JSON files found — required inventory empty")
+        report("JSON", "FAIL", 0)
+        return
     bad = 0
-    for f in set(files):
+    for f in files:
         try:
             json.loads(f.read_text(encoding="utf-8"))
         except Exception as e:
             bad += 1
             fail("JSON", f"{f.relative_to(ROOT)}: {e}")
-    if not bad:
-        ok("JSON")
+    report("JSON", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 5) HTML well-formedness
+# 5) HTML well-formedness — pivot-site public + email templates + ii-site
 # ------------------------------------------------------------------
 VOID = {"img", "br", "meta", "link", "input", "hr", "source", "track", "wbr", "base", "col", "embed", "area"}
 
@@ -166,7 +200,16 @@ class HtmlCheck(html.parser.HTMLParser):
         if tag not in VOID:
             self.stack.append(tag)
 
+    def handle_startendtag(self, tag, attrs):
+        # Self-closing form (<img ... />): a complete element. The old
+        # harness let HTMLParser's default turn this into start+end and
+        # then reported a phantom "stray </img>" — a checker bug, not a
+        # page defect.
+        pass
+
     def handle_endtag(self, tag):
+        if tag in VOID:
+            return  # void elements have no end tag to match
         if self.stack and self.stack[-1] == tag:
             self.stack.pop()
         elif tag in self.stack:
@@ -177,64 +220,76 @@ class HtmlCheck(html.parser.HTMLParser):
             self.errs.append("stray </" + tag + ">")
 
 
+def html_files():
+    files = files_under(PIVOT / "public", "*.html")
+    files += files_under(PIVOT / "src" / "emails", "*.html", recursive=False)
+    files += files_under(II_SITE, "*.html")
+    return sorted(set(files))
+
+
 def check_html():
-    html_files = []
-    for base in (ROOT / "deploy", ROOT):
-        if base == ROOT:
-            continue  # avoid double-scanning the source mirror
-        html_files += [p for p in base.rglob("*.html")]
+    files = html_files()
+    if not files:
+        fail("HTML", "no HTML files found in the active roots — required inventory empty")
+        report("HTML", "FAIL", 0)
+        return
     bad = 0
-    for f in html_files:
-        if any(part.startswith(".") for part in f.relative_to(ROOT).parts):
-            continue
+    for f in files:
         parser = HtmlCheck()
         parser.feed(f.read_text(encoding="utf-8", errors="ignore"))
         leftovers = [t for t in parser.stack if t not in ("html", "body")]
         if parser.errs or leftovers:
             bad += 1
             fail("HTML", f"{f.relative_to(ROOT)}: {parser.errs[:3]} unclosed={leftovers[:3]}")
-    if not bad:
-        ok("HTML")
+    report("HTML", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 6) Internal asset/link resolution (deploy tree)
+# 6) Internal asset/link resolution — each site against its own root
 # ------------------------------------------------------------------
 def check_assets():
     if QUICK:
-        ok("ASSETS (quick skip)")
+        report("ASSETS", "SKIPPED", 0)
         return
-    deploy = ROOT / "deploy"
-    missing = set()
-    scanned = 0
     href_re = re.compile(r'(?:href|src)="([^"]+)"')
     srcset_re = re.compile(r'srcset="([^"]+)"')
     bg_re = re.compile(r"background-image:\s*url\(['\"]?([^)'\"]+)['\"]?\)")
-    for f in deploy.rglob("*.html"):
-        src = f.read_text(encoding="utf-8", errors="ignore")
-        page_dir = f.parent
-        refs = href_re.findall(src) + bg_re.findall(src)
-        for srcset in srcset_re.findall(src):
-            refs += [c.strip().split()[0] for c in srcset.split(",")]
-        for ref in refs:
-            scanned += 1
-            if not ref or ref.startswith(("#", "mailto:", "tel:", "data:", "javascript:", "http://", "https://", "//")):
-                continue
-            ref_path = ref.split("?")[0].split("#")[0]
-            if not ref_path:
-                continue
-            # Root-absolute (/x) resolves against the deploy root; relative against the page dir
-            base = deploy if ref_path.startswith("/") else page_dir
-            target = (base / ref_path.lstrip("/")).resolve()
-            if not target.exists():
+    missing = set()
+    scanned = 0
+    pages = 0
+    for site_root in (PIVOT / "public", II_SITE):
+        if not site_root.exists():
+            fail("ASSETS", f"site root absent: {site_root.relative_to(ROOT)}")
+            continue
+        for f in site_root.rglob("*.html"):
+            pages += 1
+            src = f.read_text(encoding="utf-8", errors="ignore")
+            page_dir = f.parent
+            refs = href_re.findall(src) + bg_re.findall(src)
+            for srcset in srcset_re.findall(src):
+                refs += [c.strip().split()[0] for c in srcset.split(",")]
+            for ref in refs:
+                scanned += 1
+                if not ref or ref.startswith(("#", "mailto:", "tel:", "data:", "javascript:", "http://", "https://", "//")):
+                    continue
+                ref_path = ref.split("?")[0].split("#")[0]
+                if not ref_path:
+                    continue
+                # Root-absolute (/x) resolves against the site root; relative against the page dir.
+                # Directory routes resolve the way the hosts serve them: /x -> x.html or x/index.html.
+                base = site_root if ref_path.startswith("/") else page_dir
+                target = (base / ref_path.lstrip("/")).resolve()
+                if target.exists():
+                    continue
+                if (target.with_suffix(".html")).exists() or (target / "index.html").exists():
+                    continue
                 missing.add((f.relative_to(ROOT), ref))
     if missing:
         for page, ref in sorted(missing)[:25]:
             fail("ASSETS", f"{page} -> {ref}")
         if len(missing) > 25:
             fail("ASSETS", f"... and {len(missing) - 25} more")
-    else:
-        ok(f"ASSETS ({scanned} refs)")
+    report("ASSETS", "FAIL" if missing else "PASS", pages)
 
 
 # ------------------------------------------------------------------
@@ -242,13 +297,18 @@ def check_assets():
 # ------------------------------------------------------------------
 def check_workflows():
     wf_dir = ROOT / ".github" / "workflows"
+    files = sorted(wf_dir.glob("*.yml")) + sorted(wf_dir.glob("*.yaml"))
+    if not files:
+        fail("WORKFLOW", "no workflow files found — required root empty")
+        report("WORKFLOW", "FAIL", 0)
+        return
     bad = 0
     try:
         import yaml  # noqa
         have_yaml = True
     except Exception:
         have_yaml = False
-    for f in wf_dir.glob("*.yml"):
+    for f in files:
         try:
             if have_yaml:
                 yaml.safe_load(f.read_text(encoding="utf-8"))
@@ -257,126 +317,143 @@ def check_workflows():
             fail("WORKFLOW", f"{f.name}: YAML invalid: {e}")
         text = f.read_text(encoding="utf-8")
         wds = re.findall(r"working-directory:\s*(\S+)", text)
-        for m in re.finditer(r"python\s+([^\s\"']+\.py)", text):
+        for m in re.finditer(r"python3?\s+([^\s\"']+\.py)", text):
             script = m.group(1)
             if not (ROOT / script).exists() and not any((ROOT / wd / script).exists() for wd in wds):
                 bad += 1
                 fail("WORKFLOW", f"{f.name} -> missing script: {script}")
-    if not bad:
-        ok("WORKFLOW")
+        for m in re.finditer(r"node\s+(?:--test\s+)?([^\s\"']+\.(?:js|mjs))", text):
+            script = m.group(1)
+            if not (ROOT / script).exists() and not any((ROOT / wd / script).exists() for wd in wds):
+                bad += 1
+                fail("WORKFLOW", f"{f.name} -> missing script: {script}")
+    report("WORKFLOW", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 8) Worker imports resolve locally
+# 8) Worker imports resolve locally (pivot-site/src)
 # ------------------------------------------------------------------
 def check_worker_imports():
-    src_dir = ROOT / "cloudflare" / "src"
+    files = files_under(PIVOT / "src", "*.js")
+    if not files:
+        fail("WORKER-IMPORTS", "no worker sources found — required root empty")
+        report("WORKER-IMPORTS", "FAIL", 0)
+        return
     bad = 0
-    for f in src_dir.glob("*.js"):
+    for f in files:
         for m in re.finditer(r'from\s+"(\.\.?/[^"]+)"', f.read_text(encoding="utf-8")):
             resolved = (f.parent / m.group(1)).resolve()
             if not resolved.exists():
                 bad += 1
-                fail("WORKER", f"{f.name} -> unresolved import {m.group(1)}")
-    if not bad:
-        ok("WORKER")
+                fail("WORKER-IMPORTS", f"{f.relative_to(ROOT)} -> unresolved import {m.group(1)}")
+    report("WORKER-IMPORTS", "FAIL" if bad else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 8b) Worker modules actually load at runtime (catches ReferenceError /
-#     template-literal bugs that syntax checks can't see)
+# 8b) Worker entry modules load under the repo's own HTML loader
+#     (catches ReferenceError / bad-import failures syntax checks miss)
 # ------------------------------------------------------------------
 def check_worker_loads():
-    src_dir = ROOT / "cloudflare" / "src"
+    entries = [PIVOT / "src" / "worker.js", PIVOT / "src" / "lib" / "email.js"]
+    present = [e for e in entries if e.exists()]
+    if not present:
+        fail("WORKER-LOAD", "worker entry modules not found — required root empty")
+        report("WORKER-LOAD", "FAIL", 0)
+        return
     bad = 0
-    for f in src_dir.glob("*.js"):
-        url = "file:///" + str(f).replace(os.sep, "/")
-        r = run(["node", "--input-type=module", "-e", f"await import('{url}')"])
+    for entry in present:
+        code = (
+            "import { register } from 'node:module';"
+            "register('./html-loader.mjs', new URL('./scripts/', import.meta.url));"
+            f"await import({json.dumps('file:///' + str(entry).replace(os.sep, '/'))});"
+        )
+        r = run(["node", "--input-type=module", "-e", code], cwd=str(PIVOT))
         if r.returncode != 0:
             bad += 1
-            fail("WORKER-LOAD", f"{f.name}: {r.stderr.strip()[:200]}")
-    if not bad:
-        ok("WORKER-LOAD")
+            fail("WORKER-LOAD", f"{entry.relative_to(ROOT)}: {r.stderr.strip()[:200]}")
+    report("WORKER-LOAD", "FAIL" if bad else "PASS", len(present))
 
 
 # ------------------------------------------------------------------
-# 9) Automation spike patterns
+# 9) Automation spike patterns (Python sources)
 # ------------------------------------------------------------------
 def check_spikes():
-    dirs = ["mailer", "buttondown", "marketing", "marketing/scripts", "scripts", "cloudflare"]
+    files = files_under(ROOT / "scripts", "*.py") + files_under(PIVOT / "scripts", "*.py")
+    files = sorted(set(files))
+    if not files:
+        fail("AUTOMATION", "no Python sources found — required inventory empty")
+        report("AUTOMATION", "FAIL", 0)
+        return
     risky = []
-    for d in dirs:
-        base = ROOT / d
-        if not base.exists():
-            continue
-        for f in base.rglob("*.py"):
-            if f.name == "verify_all.py":
-                continue  # this file declares the patterns it scans for
-            src = f.read_text(encoding="utf-8", errors="ignore")
-            # pagination loop is OK only if the loop body contains a break/return
-            for m in re.finditer(r"while\s+True", src):
-                body_break = src[m.end():].find("break") < src[m.end():].find("\ndef ")
-                if not body_break:
-                    risky.append((f.relative_to(ROOT), "while True without break"))
-            for pat in ("time.sleep(0)", "for i in itertools.count()"):
-                if pat in src:
-                    risky.append((f.relative_to(ROOT), pat))
-    if risky:
-        for r in risky:
-            fail("AUTOMATION", f"{r[0]}: {r[1]}")
-    else:
-        ok("AUTOMATION")
-
+    for f in files:
+        if f.name == "verify_all.py":
+            continue  # this file declares the patterns it scans for
+        src = f.read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(r"while\s+True", src):
+            body_break = src[m.end():].find("break") < src[m.end():].find("\ndef ")
+            if not body_break:
+                risky.append((f.relative_to(ROOT), "while True without break"))
+        for pat in ("time.sleep(0)", "for i in itertools.count()"):
+            if pat in src:
+                risky.append((f.relative_to(ROOT), pat))
+    for r in risky:
+        fail("AUTOMATION", f"{r[0]}: {r[1]}")
+    report("AUTOMATION", "FAIL" if risky else "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 10) SEO indexing hygiene (folded 2026-10-23 from
-#     scripts/maintenance/scan_indexing.py, deleted in the same change)
-#     Warning-level: surfaces drift without gating deploys.
+# 10) SEO indexing hygiene (warning-level; folded 2026-10-23)
 # ------------------------------------------------------------------
 def check_seo_indexing():
-    deploy = ROOT / "deploy"
+    # Pages only: email templates are not indexed web pages, and flagging
+    # them for a missing canonical link is category noise.
+    files = [f for f in html_files() if "src/emails" not in str(f)]
+    if not files:
+        fail("SEO", "no HTML files found — required inventory empty")
+        report("SEO", "FAIL", 0)
+        return
     issues = 0
-    for f in sorted(deploy.rglob("*.html")):
+    for f in files:
         text = f.read_text(encoding="utf-8", errors="ignore")
-        rel = f.relative_to(deploy)
         if not re.search(r'<link[^>]*rel=["\']canonical["\']', text):
-            warn("SEO", f"{rel}: no canonical link")
+            warn("SEO", f"{f.relative_to(ROOT)}: no canonical link")
             issues += 1
         if re.search(r'<meta[^>]*name=["\']robots["\'][^>]*content=["\'][^"\']*noindex', text):
-            warn("SEO", f"{rel}: noindex (confirm intentional)")
+            warn("SEO", f"{f.relative_to(ROOT)}: noindex (confirm intentional)")
             issues += 1
-    sitemap = deploy / "sitemap.xml"
-    if sitemap.exists():
-        locs = re.findall(r"<loc>(https://sofritostudio\.com[^<]*)</loc>",
-                          sitemap.read_text(encoding="utf-8", errors="ignore"))
+    for site_root, host in ((PIVOT / "public", "https://sofritostudio.com"),
+                            (II_SITE, "https://ii.sofritostudio.com")):
+        sitemap = site_root / "sitemap.xml"
+        if not sitemap.exists():
+            continue
+        locs = re.findall(r"<loc>(https?://[^<]*)</loc>", sitemap.read_text(encoding="utf-8", errors="ignore"))
         for loc in locs:
-            path = loc.replace("https://sofritostudio.com", "").split("?")[0]
+            path = loc.replace(host, "").split("?")[0]
             if path in ("", "/"):
-                target = deploy / "index.html"
-                exists = target.exists()
+                exists = (site_root / "index.html").exists()
             elif path.endswith(".html"):
-                exists = (deploy / path.lstrip("/")).exists()
+                exists = (site_root / path.lstrip("/")).exists()
             else:
-                exists = (deploy / (path.strip("/") + ".html")).exists() or \
-                         (deploy / path.strip("/") / "index.html").exists()
+                exists = (site_root / (path.strip("/") + ".html")).exists() or \
+                         (site_root / path.strip("/") / "index.html").exists()
             if not exists:
                 warn("SEO", f"sitemap URL resolves to no file: {loc}")
                 issues += 1
-    if not issues:
-        ok("SEO")
+    report("SEO", "PASS", len(files))
 
 
 # ------------------------------------------------------------------
-# 11) Form autocomplete hygiene (folded 2026-10-23 from
-#     scripts/maintenance/scan_autocomplete.py, deleted in the same change)
-#     Warning-level.
+# 11) Form autocomplete hygiene (warning-level; folded 2026-10-23)
 # ------------------------------------------------------------------
 def check_forms_autocomplete():
-    deploy = ROOT / "deploy"
+    files = [f for f in html_files() if "src/emails" not in str(f)]
+    if not files:
+        fail("FORMS", "no page HTML files found — required inventory empty")
+        report("FORMS", "FAIL", 0)
+        return
     skip_types = ("hidden", "button", "submit", "image", "reset")
     missing = []
-    for f in sorted(deploy.rglob("*.html")):
+    for f in files:
         text = f.read_text(encoding="utf-8", errors="ignore")
         for m in re.finditer(r"<(input|select|textarea)\b[^>]*>", text):
             tag = m.group(0)
@@ -385,18 +462,19 @@ def check_forms_autocomplete():
             t = re.search(r'type=["\']([^"\']+)["\']', tag)
             if t and t.group(1).lower() in skip_types:
                 continue
-            missing.append(f"{f.relative_to(deploy)}: {tag[:80]}")
+            missing.append(f"{f.relative_to(ROOT)}: {tag[:80]}")
     for m in missing[:25]:
         warn("FORMS", m)
     if len(missing) > 25:
         warn("FORMS", f"... and {len(missing) - 25} more fields without autocomplete")
-    if not missing:
-        ok("FORMS")
+    report("FORMS", "PASS", len(files))
 
 
 # ------------------------------------------------------------------
 def main():
     print("Sofrito Studio verification —", datetime.datetime.now().isoformat(timespec="seconds"))
+    print("active roots:", ", ".join(str(p.relative_to(ROOT)) for p in REQUIRED_ROOTS))
+    check_roots()
     check_js()
     check_py()
     check_ps()
@@ -409,7 +487,10 @@ def main():
     check_spikes()
     check_seo_indexing()
     check_forms_autocomplete()
-    print(f"\nchecks passed: {PASS}   failures: {len(FAILURES)}   warnings: {len(WARNINGS)}")
+    passed = sum(1 for _, s, _ in RESULTS if s == "PASS")
+    failed = sum(1 for _, s, _ in RESULTS if s == "FAIL")
+    skipped = sum(1 for _, s, _ in RESULTS if s == "SKIPPED")
+    print(f"\nchecks: {passed} passed, {failed} failed, {skipped} skipped   failures: {len(FAILURES)}   warnings: {len(WARNINGS)}")
     for w in WARNINGS:
         print("  warn:", w)
     if FAILURES:
@@ -417,7 +498,7 @@ def main():
         for fl in FAILURES:
             print("  ✗", fl)
         sys.exit(1)
-    print("✓ all green — safe to commit / deploy")
+    print("verification complete — source checks only; this does not certify deployment readiness")
     sys.exit(0)
 
 
