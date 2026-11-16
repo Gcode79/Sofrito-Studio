@@ -22,7 +22,8 @@
 // partner delivered a paying customer; session->sprint conversion is the
 // business's job, not the partner's.
 
-import { json, fail, readJson, badBody, nowIso, uuid, verifyTurnstile, authorized } from './http.js';
+import { json, fail, readJson, badBody, nowIso, uuid, verifyTurnstile, authorized, escapeHtml } from './http.js';
+import { enqueueEmail } from './email.js';
 
 const COMMISSION_CENTS = 10000; // $100 flat
 const REF_COOKIE_DAYS = 30;
@@ -106,10 +107,39 @@ async function handlePartnerSignup(request, env, ctx) {
 
   const code = await generateUniqueCode(env, name);
   const id = `aff_${uuid().slice(0, 24)}`;
+  const createdAt = nowIso();
   await env.DB.prepare(
     `INSERT INTO affiliates (id, created_at, code, name, email, payout_method, payout_details, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`
-  ).bind(id, nowIso(), code, name, email, payoutMethod, payoutDetails || null).run();
+  ).bind(id, createdAt, code, name, email, payoutMethod, payoutDetails || null).run();
+
+  // Sheets logging for fresh signups only: one notification to the owner,
+  // which the "Sofrito Partner Signup → Sheet" Zap logs (Date/Subject/Body).
+  // The body carries the non-sensitive fields ONLY — payout_details never
+  // leaves D1. A logging failure must never fail the signup itself, so the
+  // send rides waitUntil and the 201 below does not depend on it.
+  const notifyHtml = [
+    '<p><strong>New partner signup</strong></p>',
+    '<p>',
+    `Timestamp: ${escapeHtml(createdAt)}<br>`,
+    'Source: sofritostudio.com — partner signup (partners.html)<br>',
+    `Affiliate ID: ${escapeHtml(id)}<br>`,
+    `Referral code: ${escapeHtml(code)}<br>`,
+    `Name: ${escapeHtml(name)}<br>`,
+    `Email: ${escapeHtml(email)}<br>`,
+    `Payout method: ${escapeHtml(payoutMethod)}`,
+    '</p>',
+  ].join('\n');
+  ctx.waitUntil(
+    enqueueEmail(env, {
+      kind: 'email',
+      to: env.NOTIFICATION_EMAIL || '',
+      subject: `New partner signup: ${name}`,
+      html: notifyHtml,
+      log_type: 'partner-signup-notify',
+      data: {},
+    }).catch((e) => console.error('partner signup notify failed', e.message))
+  );
 
   return json({ ok: true, code, link: `${siteUrl}/?ref=${code}` }, 201);
 }
