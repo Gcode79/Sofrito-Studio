@@ -244,6 +244,7 @@
 }
     </script>
   <script defer src="https://umami-jet-alpha.vercel.app/script.js" data-website-id="e7837927-b8d0-4df9-b4e3-2a4f63500408"></script>
+  <script defer src="/js/instrument.js"></script>
 
 <style>
 /* Front-Door Check quiz (embedded in the audit section) */
@@ -934,6 +935,12 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
         const submitBtn = document.getElementById('submit-btn');
         const foundingSuccess = document.getElementById('founding-success');
 
+        // Analytics hook: fail-safe by construction — a tracking failure
+        // can never interrupt form handling.
+        const safeTrack = function (name, data) {
+            try { if (window.sofritoTrack) window.sofritoTrack(name, data); } catch (e) { /* analytics only */ }
+        };
+
         function showError(message) {
             const el = document.getElementById('form-error');
             if (el) { el.textContent = message; el.classList.remove('hidden'); }
@@ -986,7 +993,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
 
             const showcase_link = document.getElementById('showcase_link').value.trim();
             const fit_reason = document.getElementById('fit_reason').value.trim();
-            if (!showcase_link) { showError('Add a link so we can see your business.'); return; }
+            if (!showcase_link) { safeTrack('application_error', { code: 'missing_showcase' }); showError('Add a link so we can see your business.'); return; }
 
             const token = turnstileToken || document.querySelector('#lead-form textarea[name="cf-turnstile-response"]')?.value;
 
@@ -998,7 +1005,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                     if (!window.turnstile || window.leadWidgetId === undefined) throw new Error('turnstile not ready');
                     turnstile.reset(window.leadWidgetId); turnstile.execute(window.leadWidgetId);
                 }
-                catch (err) { awaitingTurnstile = false; showError('Verification failed to load. Please refresh and try again.'); submitBtn.innerText = originalText; submitBtn.disabled = false; if (window.turnstile && window.leadWidgetId !== undefined) turnstile.reset(window.leadWidgetId); }
+                catch (err) { awaitingTurnstile = false; safeTrack('application_error', { code: 'turnstile_unavailable' }); showError('Verification failed to load. Please refresh and try again.'); submitBtn.innerText = originalText; submitBtn.disabled = false; if (window.turnstile && window.leadWidgetId !== undefined) turnstile.reset(window.leadWidgetId); }
                 return;
             }
             awaitingTurnstile = false;
@@ -1019,18 +1026,23 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                 ref_code: (window.sofritoRefCode ? window.sofritoRefCode() : ''),
             };
 
+            let failureCode = 'network';
             try {
                 const res = await fetch('/api/founding-application', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
                 });
+                if (!res.ok) failureCode = 'http_' + Math.floor(res.status / 100) + 'xx';
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || 'Submission failed. Please try again.');
+                failureCode = 'client_processing';
                 document.getElementById('form-container').querySelector('form').classList.add('hidden');
                 foundingSuccess.classList.remove('hidden');
                 foundingSuccess.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                safeTrack('application_success', { duplicate: !!(data && data.duplicate) });
             } catch (err) {
+                safeTrack('application_error', { code: failureCode });
                 showError(err.message);
                 submitBtn.innerText = originalText;
                 submitBtn.disabled = false;
