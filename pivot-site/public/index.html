@@ -263,6 +263,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
 .fq-next{display:none;margin-top:18px;width:100%;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:#ea580c;color:#fff;cursor:pointer}
 .fq-start,.fq-send{width:100%;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:#ea580c;color:#fff;cursor:pointer}
 .fq-send{background:#2E5B34}
+.fq-note{margin:14px 0 0;font-size:14px;line-height:1.55}
 .fq-back{display:none;margin-top:10px;width:100%;font-size:15px;padding:11px;border:1.5px solid rgba(255,255,255,.12);border-radius:12px;background:transparent;color:#a1a1aa;cursor:pointer}
 .fq-score{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#fb923c;font-weight:700;margin-bottom:8px}
 .fq-verdict{font-family:Georgia,serif;font-size:27px;line-height:1.2;color:#fff;margin-bottom:12px}
@@ -388,6 +389,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                 <label class="fq-label" for="fq-email">Email — where the audit goes</label>
                 <input class="fq-input" id="fq-email" type="email" autocomplete="email" placeholder="you@yourbusiness.com">
                 <button class="fq-send" id="fq-send-btn">Send my answers — get the free audit</button>
+                <p class="fq-note" id="fq-send-status" role="status" style="display:none"></p>
                 <p class="fq-fine">This opens your email app with your answers addressed to hello@sofritostudio.com. Nothing is sent until you press send there. We reply by email — that's the only channel we use.</p>
                 <button class="fq-back" id="fq-restart-btn" style="display:block">&#8635; Start over</button>
             </div>
@@ -1192,12 +1194,26 @@ $("fq-next-btn").onclick=function(){
   }
 };
 $("fq-send-btn").onclick=function(){
+  var btn=$("fq-send-btn"), status=$("fq-send-status");
   var name=$("fq-name").value.trim(), biz=$("fq-biz").value.trim(), email=$("fq-email").value.trim();
   var total=window.__fqTotal||0, pk=window.__fqPicks||[];
+  function showStatus(msg,ok){ status.textContent=msg; status.style.display="block"; status.style.color=ok?"#4ade80":"#f87171"; }
+  if(!name){ showStatus("Add your name so we know whose audit this is.",false); return; }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showStatus("That email doesn't look right \u2014 the audit is sent there, so check it and try again.",false); return; }
   var lines=QUESTIONS.map(function(it,i){var ai=pk[i];return (i+1)+". "+it.q+"\n   -> "+(ai!=null?it.a[ai][0]:"(skipped)");}).join("\n");
-  var subject=encodeURIComponent("Free audit request \u2014 "+(biz||name||"Front-Door Check"));
-  var body=encodeURIComponent("Name: "+name+"\nBusiness: "+biz+"\nReply email: "+email+"\nScore: "+total+" of 10\n\nMy Front-Door Check answers:\n"+lines+"\n\nPlease send the free audit to the reply email above. \u2014 via the sofritostudio.com homepage check");
-  window.location.href="mailto:hello@sofritostudio.com?subject="+subject+"&body="+body;
+  var message="Free audit request \u2014 Front-Door Check (sofritostudio.com homepage)\nBusiness: "+(biz||"(not given)")+"\nScore: "+total+" of 10\n\nMy Front-Door Check answers:\n"+lines+"\n\nPlease send the free audit to the email I gave.";
+  btn.disabled=true; var original=btn.textContent; btn.textContent="Sending\u2026";
+  fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,email:email,business_name:biz,message:message,source:"front-door-check"})})
+  .then(function(res){ return res.json().catch(function(){return {};}).then(function(data){ return {ok:res.ok,data:data}; }); })
+  .then(function(r){
+    if(!r.ok){ throw new Error(r.data && r.data.error ? r.data.error : "send failed"); }
+    btn.textContent="Sent \u2014 your free audit is on its way";
+    showStatus("Your answers are in. The free audit goes to "+email+" \u2014 keep an eye on that inbox.",true);
+  })
+  .catch(function(err){
+    btn.disabled=false; btn.textContent=original;
+    showStatus("That didn't go through"+(err && err.message && err.message!=="send failed" ? ": "+err.message : "")+". Try again, or email hello@sofritostudio.com directly.",false);
+  });
 };
 $("fq-restart-btn").onclick=function(){idx=0;picks=[];mark(0);show("fq-intro");};
 })();
