@@ -583,6 +583,19 @@ async function handleContact(request, env, ctx) {
       data: baseData,
       lead_id: lead.id,
     }),
+    // Owner notification — the S-1 pattern (same EMAIL_QUEUE -> Resend path,
+    // same tracking/suppression discipline as the founding and lead handlers).
+    // Before this, a contact or standalone-quiz lead persisted and acked the
+    // customer but never told the owner; visibility rode the lead.new webhook
+    // and the CRM alone. Test-mode leads return earlier and stay silent.
+    enqueueEmail(env, {
+      kind: 'email',
+      to: env.NOTIFICATION_EMAIL || '',
+      template: 'new-lead-notify.html',
+      subject: `New lead received: ${lead.name}`,
+      data: { lead, siteUrl: env.SITE_URL || '' },
+      lead_id: lead.id,
+    }),
   ]));
   ctx.waitUntil(enqueueWebhook(env, 'lead.new', { ...lead, lang }));
   // Standalone quiz measurement uses the privacy-filtered Umami events.
