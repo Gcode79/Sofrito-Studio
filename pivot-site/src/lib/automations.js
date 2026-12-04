@@ -408,7 +408,7 @@ async function runLeadAutomations(env) {
     const day = daySince(lead.created_at);
 
     for (const step of DRIP_PLAN) {
-      if (day >= step.day && !(await sentAlready(env, step.template, lead.id))) {
+      if (day >= step.day && !(await sentAlready(env, step.template, lead.id, { includeTerminalFailed: true }))) {
         await enqueueEmail(env, {
           kind: 'email',
           to: lead.email,
