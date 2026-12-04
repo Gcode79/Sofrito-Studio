@@ -19,6 +19,9 @@
   'use strict';
 
   var SCHEMA = {
+    quiz_started: {},
+    quiz_completed: {},
+    quiz_lead_accepted: {},
     offer_view: {},
     application_section_view: {},
     application_cta_click: { location: ['nav', 'page', 'footer', 'sticky', 'apply_section'] },
@@ -48,6 +51,7 @@
   try { testByQuery = new URLSearchParams(window.location.search).get('test') === '1'; } catch (e) { /* query unreadable: not test mode by URL */ }
   try { testByStorage = window.localStorage.getItem('sofrito_test') === '1'; } catch (e) { /* storage unavailable: not test mode by storage */ }
   var TEST = testByQuery || testByStorage;
+  window.sofritoTestMode = TEST;
   if (TEST) { window.__sofritoEvents = []; window.__sofritoDropped = []; }
 
   function track(name, data) {

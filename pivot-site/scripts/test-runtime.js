@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 register('./html-loader.mjs', import.meta.url);
 const { default: worker } = await import('../src/worker.js');
 const { readJson, readWebhookText, hmacSha256 } = await import('../src/lib/http.js');
@@ -332,4 +333,161 @@ test('CR8: retry with conflicting honor_expired_credit is rejected, amount locke
   const body = await res.json();
   assert.ok(body.error.includes('amount locked'), 'must explain the amount is locked');
   assert.ok(body.error.includes('997.00'), 'must cite the canonical amount');
+});
+
+function postContact(env, body) {
+  const request = new Request('https://example.test/api/contact', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return worker.fetch(request, env, env.ctx);
+}
+
+const quizRequest = {
+  source: 'front-door-check-standalone', submit_key: '86b79048-03b1-4844-8457-07f757547944',
+  name: 'Fixture', email: 'fixture@example.test', business_name: 'Test Kitchen', message: 'Five synthetic answers',
+};
+
+test('concurrent quiz submissions persist one lead and publish one confirmation and CRM event', async () => {
+  const env = environment();
+  const hooks = [];
+  env.WEBHOOK_QUEUE.send = async job => hooks.push(job);
+  const responses = await Promise.all([postContact(env, quizRequest), postContact(env, quizRequest)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 201]);
+  const receipts = await Promise.all(responses.map(r => r.json()));
+  assert.equal(receipts[0].id, receipts[1].id);
+  assert.equal(receipts.filter(r => r.duplicate).length, 1);
+  const row = env.DB.raw.prepare('SELECT * FROM leads').get();
+  assert.equal(row.id, receipts[0].id);
+  assert.equal(row.message, quizRequest.message);
+  assert.equal(row.email, quizRequest.email);
+  assert.equal(row.source, quizRequest.source);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM leads').get().n, 1);
+  await Promise.all(env.tasks);
+  assert.equal(env.queued.length, 1);
+  assert.equal(hooks.length, 1);
+  // A retry after a lost receipt must still work inside the cooldown.
+  env.CONFIG.get = async key => key.startsWith('rl:contact:') ? 'sent' : null;
+  assert.equal((await postContact(env, quizRequest)).status, 200);
+  assert.equal((await postContact(env, { ...quizRequest, name: 'Other' })).status, 409);
+  assert.equal((await postContact(env, { ...quizRequest, submit_key: crypto.randomUUID() })).status, 429);
+});
+
+test('contact intake preserves legacy callers and rejects unkeyed standalone submissions', async () => {
+  const env = environment();
+  assert.equal((await postContact(env, { ...quizRequest, submit_key: undefined })).status, 422);
+  const legacy = await postContact(env, { ...quizRequest, source: 'front-door-check', submit_key: undefined });
+  assert.equal(legacy.status, 201);
+  assert.equal(env.DB.raw.prepare('SELECT source FROM leads').get().source, 'front-door-check');
+  await Promise.all(env.tasks);
+});
+
+function quizPage(fetch, search = '?test=1') {
+  const html = readFileSync(new URL('../public/quiz.html', import.meta.url), 'utf8');
+  const nodes = new Map();
+  for (const [, id] of html.matchAll(/\bid="([^"]+)"/g)) {
+    nodes.set(id, { value: '', children: [], appendChild(child) { this.children.push(child); } });
+  }
+  const document = {
+    readyState: 'loading', addEventListener() {}, createElement: () => ({}),
+    getElementById: id => nodes.get(id),
+    head: { appendChild() { throw new Error('Unexpected production collector'); } },
+  };
+  const window = { location: { search, hostname: 'qa.invalid' } };
+  const context = { window, location: window.location, document, URLSearchParams, crypto, fetch };
+  runInNewContext(readFileSync(new URL('../public/js/instrument.js', import.meta.url), 'utf8'), context);
+  const inline = [...html.matchAll(/<script>([\s\S]+?)<\/script>/g)].map(m => m[1]).find(s => s.includes('var QUESTIONS'));
+  runInNewContext(inline, context);
+  nodes.get('f-name').value = quizRequest.name;
+  nodes.get('f-biz').value = quizRequest.business_name;
+  nodes.get('f-email').value = quizRequest.email;
+  context.picked.push(...context.QUESTIONS.map(q => q.a[0][0]));
+  context.total = 10;
+  return { nodes, window, submit: () => nodes.get('quiz-request').onsubmit({ preventDefault() {} }) };
+}
+
+test('quiz retains answers across storage failure and lost receipt, confirming only one persisted lead', async () => {
+  const env = environment();
+  let tries = 0;
+  const keys = new Set();
+  const page = quizPage(async (url, init) => {
+    assert.equal(url, '/api/contact');
+    const body = JSON.parse(init.body);
+    keys.add(body.submit_key);
+    const response = await postContact(env, body);
+    if (++tries === 2) {
+      assert.equal(response.status, 201);
+      throw new Error('lost receipt');
+    }
+    return response;
+  });
+  env.DB.raw.exec("CREATE TRIGGER unavailable BEFORE INSERT ON leads BEGIN SELECT RAISE(ABORT, 'synthetic storage failure'); END");
+  await page.submit();
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM leads').get().n, 0);
+  assert.equal(page.nodes.get('btn-send').disabled, false);
+  assert.deepEqual(Array.from(page.window.__sofritoEvents), []);
+  env.DB.raw.exec('DROP TRIGGER unavailable');
+  await Promise.all([page.submit(), page.submit()]);
+  assert.equal(tries, 2);
+  assert.equal(page.nodes.get('btn-send').disabled, false);
+  assert.equal(page.nodes.get('f-email').value, quizRequest.email);
+  assert.deepEqual(Array.from(page.window.__sofritoEvents), []);
+  await page.submit();
+  await page.submit();
+  assert.equal(tries, 3);
+  assert.equal(keys.size, 1);
+  assert.equal(page.nodes.get('btn-send').disabled, true);
+  assert.equal(page.nodes.get('send-status').textContent, 'Test request recorded.');
+  const rows = env.DB.raw.prepare('SELECT status,source,message FROM leads').all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'test');
+  assert.equal(rows[0].source, quizRequest.source + '-test');
+  assert.match(rows[0].message, /Score: 10 of 10/);
+  assert.match(rows[0].message, /5\..*\n   -> This month/);
+  assert.equal(JSON.stringify(page.window.__sofritoEvents), '[{"name":"quiz_lead_accepted","data":{}}]');
+  await Promise.all(env.tasks);
+  assert.equal(env.queued.length, 0);
+});
+
+test('a successful HTTP status without a persisted quiz receipt keeps the form retryable', async () => {
+  for (const response of [
+    Response.json({ok: true}, { status: 201 }),
+    Response.json({ok: true, id: 'some-id'}, { status: 202 }),
+    new Response('<html>OK</html>'),
+  ]) {
+    const page = quizPage(async () => response);
+    await page.submit();
+    assert.equal(page.nodes.get('btn-send').disabled, false);
+    assert.deepEqual(Array.from(page.window.__sofritoEvents), []);
+  }
+});
+
+test('the published /quiz path serves the standalone quiz for GET and HEAD', async () => {
+  const env = environment();
+  const paths = [];
+  env.ASSETS = { fetch: async req => {
+    const path = new URL(req.url).pathname;
+    paths.push(path);
+    return new Response(null, { status: path === '/quiz.html' ? 200 : 404 });
+  } };
+  for (const method of ['GET', 'HEAD']) {
+    const response = await worker.fetch(new Request('https://example.test/quiz?test=1', { method }), env, env.ctx);
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(paths, ['/quiz.html', '/quiz.html']);
+});
+
+test('standalone quiz analytics drop submitted fields and isolate marked QA traffic', () => {
+  for (const search of ['', '?test=1']) {
+    const page = quizPage(undefined, search);
+    const sent = [];
+    page.window.umami = { track(name, data) { sent.push({name, data}); } };
+    page.window.sofritoTrack('quiz_lead_accepted', quizRequest);
+    const expected = '[{"name":"quiz_lead_accepted","data":{}}]';
+    if (search) {
+      assert.equal(JSON.stringify(sent), '[]');
+      assert.equal(JSON.stringify(page.window.__sofritoEvents), expected);
+    } else {
+      assert.equal(JSON.stringify(sent), expected);
+    }
+  }
 });
