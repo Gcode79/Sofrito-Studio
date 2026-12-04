@@ -86,6 +86,9 @@ async function trackEmailQueued(env, job) {
   const metadata = JSON.stringify({
     ...(job.metadata || {}),
     ...(job.lead_id ? { lead_id: job.lead_id } : {}),
+    // Pairing key: lets the stale-queued sweep find this row's email_log
+    // twin exactly, instead of guessing by lead and template.
+    email_log_id: tracked.email_log_id,
   });
   const templateName = job.template || job.log_type || 'direct-email';
   const logType = job.log_type || job.template || 'direct_email';
@@ -222,7 +225,25 @@ async function sendResend(env, { to, subject, html, idempotencyKey }) {
   return { ok: res.ok, status: res.status, body };
 }
 
-async function processEmailMessage(env, job) {
+// Email retry policy (2026-12-04): provider failures are classified the
+// same way processWebhookMessage already classifies webhook failures.
+//   - Permanent (4xx except 429): retrying cannot help. The failure is
+//     recorded with its provider code and the message is ACKNOWLEDGED —
+//     never requeued, never dead-lettered. (The historical defect: a 422
+//     was thrown like a transient error, and the drip's sentAlready check
+//     ignores 'failed' rows, so the hourly cron re-enqueued the same step
+//     forever — 10,337 failed sends to 19 recipients, Sep-Oct 2026.)
+//   - Transient (429, 5xx, network): throw so the queue retries, with a
+//     bounded backoff delay, up to EMAIL_MAX_ATTEMPTS deliveries in total
+//     (the initial delivery + the queue's max_retries = 3). At the ceiling
+//     the message is acknowledged and the row already in the log as
+//     'failed' with the provider code is the terminal record — recoverable
+//     by hand, never silently dropped.
+const EMAIL_MAX_ATTEMPTS = 4;
+const isPermanentEmailStatus = (status) => status >= 400 && status < 500 && status !== 429;
+const emailRetryDelaySeconds = (attempts) => Math.min(60 * 2 ** (attempts - 1), 900);
+
+async function processEmailMessage(env, job, attempts = 1) {
   // Redelivery suppression: if this delivery identity already sent,
   // skip. The outbox's stable IDs make this check reliable.
   if (job.delivery_key) {
@@ -254,11 +275,70 @@ async function processEmailMessage(env, job) {
       }
     }
     await updateEmailTracking(env, job, result, providerId);
-    if (!result.ok) throw new Error(`resend ${result.status}`);
+    if (!result.ok) {
+      const status = result.status || 0;
+      if (isPermanentEmailStatus(status)) {
+        console.error(`email: permanent failure ${status} template=${job.template || job.log_type || 'direct'}`);
+        return;
+      }
+      if (attempts >= EMAIL_MAX_ATTEMPTS) {
+        console.error(`email: retry ceiling reached (${attempts}/${EMAIL_MAX_ATTEMPTS}) status ${status} template=${job.template || job.log_type || 'direct'}`);
+        return;
+      }
+      const err = new Error(`resend ${status}`);
+      err.retryDelaySeconds = emailRetryDelaySeconds(attempts);
+      throw err;
+    }
   } catch (e) {
-    if (!result) await updateEmailTracking(env, job, { ok: false, error: e.message });
+    if (!result) {
+      // No provider response at all (network error, abort, missing key):
+      // transient by class, under the same bounded policy.
+      await updateEmailTracking(env, job, { ok: false, error: e.message });
+      if (attempts >= EMAIL_MAX_ATTEMPTS) {
+        console.error(`email: retry ceiling reached (${attempts}/${EMAIL_MAX_ATTEMPTS}) network error template=${job.template || job.log_type || 'direct'}`);
+        return;
+      }
+      if (e.retryDelaySeconds == null) e.retryDelaySeconds = emailRetryDelaySeconds(attempts);
+    }
     throw e;
   }
+}
+
+// Stale-queued sweep (2026-12-04): a row that sits at 'queued' was enqueued
+// but never processed to a terminal state (its queue message died before
+// the consumer could record an outcome — 132 such rows sat silently from
+// Sep-Oct 2026). Past QUEUED_STALE_MS the row is surfaced as its own
+// failure class, 'stuck_queued', in the log instead of sitting silently.
+// Runs on the hourly cron beside the outbox sweep.
+const QUEUED_STALE_MS = 6 * 3600 * 1000;
+async function sweepStaleQueuedEmails(env) {
+  const cutoff = new Date(Date.now() - QUEUED_STALE_MS).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT id, metadata FROM emails_sent WHERE status = 'queued' AND created_at < ? LIMIT 500`
+  )
+    .bind(cutoff)
+    .all();
+  if (!results?.length) return 0;
+  const updates = [];
+  for (const row of results) {
+    updates.push(
+      env.DB.prepare(`UPDATE emails_sent SET status = 'failed' WHERE id = ? AND status = 'queued'`).bind(row.id)
+    );
+    let logId = null;
+    try {
+      logId = JSON.parse(row.metadata || '{}').email_log_id || null;
+    } catch {
+      logId = null;
+    }
+    if (logId) {
+      updates.push(
+        env.DB.prepare(`UPDATE email_log SET status = 'failed', error = 'stuck_queued' WHERE id = ? AND status = 'queued'`).bind(logId)
+      );
+    }
+  }
+  await env.DB.batch(updates);
+  console.error(`email sweep: ${results.length} row(s) stuck in 'queued' past 6h marked failed (class: stuck_queued)`);
+  return results.length;
 }
 
 async function processWebhookMessage(env, job) {
@@ -380,6 +460,7 @@ export {
   sendResend,
   processEmailMessage,
   processWebhookMessage,
+  sweepStaleQueuedEmails,
   sentAlready,
   emailRecordedByEvent,
   sentPaymentEmailAlready,

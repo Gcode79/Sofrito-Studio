@@ -114,5 +114,31 @@ ok('email redelivery reuses the same idempotency key', key2 === 'uuid-email-1');
 mockFetch(500, 'resend down');
 ok('email Resend 500 throws (retries)', await throwsAsync(() => processEmailMessage(baseEnv, emailJob())));
 
+// ---- email: retry policy (2026-12-04) — permanent 4xx never requeue ----
+async function catchErr(fn) { try { await fn(); return null; } catch (e) { return e; } }
+for (const s of [400, 401, 404, 422]) {
+  mockFetch(s, 'permanent');
+  ok(`email Resend ${s} returns without throwing (permanent, acknowledged)`,
+    (await catchErr(() => processEmailMessage(baseEnv, emailJob()))) === null);
+}
+// ---- transient failures: bounded retries with backoff, hard ceiling ----
+mockFetch(429, 'rate limited');
+const e429 = await catchErr(() => processEmailMessage(baseEnv, emailJob(), 1));
+ok('email Resend 429 throws with a backoff delay', !!e429 && e429.retryDelaySeconds === 60);
+mockFetch(500, 'resend down');
+const e500b = await catchErr(() => processEmailMessage(baseEnv, emailJob(), 2));
+ok('email Resend 500 on attempt 2 backs off further', !!e500b && e500b.retryDelaySeconds === 120);
+mockFetch(500, 'resend down');
+ok('email Resend 500 on the final attempt is acknowledged (ceiling)',
+  (await catchErr(() => processEmailMessage(baseEnv, emailJob(), 4))) === null);
+mockFetch(429, 'rate limited');
+ok('email Resend 429 on the final attempt is acknowledged (ceiling)',
+  (await catchErr(() => processEmailMessage(baseEnv, emailJob(), 4))) === null);
+mockFetchThrow('connection reset');
+ok('email network error throws (transient)', await throwsAsync(() => processEmailMessage(baseEnv, emailJob(), 1)));
+mockFetchThrow('connection reset');
+ok('email network error on the final attempt is acknowledged (ceiling)',
+  (await catchErr(() => processEmailMessage(baseEnv, emailJob(), 4))) === null);
+
 restoreConsole();
 console.log(`\n${passed} assertions passed${process.exitCode ? ' (WITH FAILURES)' : ''}.`);

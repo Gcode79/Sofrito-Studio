@@ -333,3 +333,25 @@ test('CR8: retry with conflicting honor_expired_credit is rejected, amount locke
   assert.ok(body.error.includes('amount locked'), 'must explain the amount is locked');
   assert.ok(body.error.includes('997.00'), 'must cite the canonical amount');
 });
+
+test('email tracking pairs the log id; the stale-queued sweep surfaces stuck rows as their own failure class', async () => {
+  const { trackEmailQueued, sweepStaleQueuedEmails } = await import('../src/lib/email.js');
+  const env = environment();
+  // Pairing: a newly tracked job carries its email_log id in the sent row's metadata.
+  const tracked = await trackEmailQueued(env, {
+    kind: 'email', to: 'pair@example.test', template: 'form-confirm.html', subject: 'Pairing', lead_id: 'lead-pair',
+  });
+  const sentRow = env.DB.raw.prepare('SELECT metadata FROM emails_sent WHERE id = ?').get(tracked.emails_sent_id);
+  assert.equal(JSON.parse(sentRow.metadata).email_log_id, tracked.email_log_id);
+  // A row stuck at queued for 7 hours is swept; a fresh one is untouched.
+  const staleAt = new Date(Date.now() - 7 * 3600 * 1000).toISOString();
+  env.DB.raw.prepare(`INSERT INTO emails_sent (id, created_at, to_email, template, subject, status, metadata) VALUES ('stale-1', ?, 'stuck@example.test', 'welcome-1.html', 'Stuck', 'queued', ?)`).run(staleAt, JSON.stringify({ email_log_id: 'stale-log-1' }));
+  env.DB.raw.prepare(`INSERT INTO email_log (id, created_at, lead_id, type, status) VALUES ('stale-log-1', ?, 'lead-stuck', 'welcome-1.html', 'queued')`).run(staleAt);
+  const swept = await sweepStaleQueuedEmails(env);
+  assert.equal(swept, 1);
+  assert.equal(env.DB.raw.prepare(`SELECT status FROM emails_sent WHERE id = 'stale-1'`).get().status, 'failed');
+  const logRow = env.DB.raw.prepare(`SELECT status, error FROM email_log WHERE id = 'stale-log-1'`).get();
+  assert.equal(logRow.status, 'failed');
+  assert.equal(logRow.error, 'stuck_queued');
+  assert.equal(env.DB.raw.prepare('SELECT status FROM emails_sent WHERE id = ?').get(tracked.emails_sent_id).status, 'queued');
+});
