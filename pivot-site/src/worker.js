@@ -36,7 +36,7 @@
 import { isoCutoffSql } from './lib/pure.js';
 import { dispatchEmailOutbox } from './lib/outbox.js';
 import { CORS, stripCors, json, fail, authorized, readJson, verifyTurnstile, nowIso, legacyRedirectFor, badBody, sha256Hex, nowEpoch, escapeHtml, uuid, bodyTooLarge, MAX_WEBHOOK_BYTES, BUSINESS_TYPES, CHANNELS, PACKAGE_FALLBACK, scoreLead, readWebhookText } from './lib/http.js';
-import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, processWebhookMessage } from './lib/email.js';
+import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, processWebhookMessage, sweepStaleQueuedEmails } from './lib/email.js';
 import { createStripeCheckoutSession, ensureFreshCheckoutUrl, getSessionPriceCents, getStripeCheckoutSession, handleStripeWebhook, handleInvoiceStatus, handleInvoiceReconcile, handleInvoiceTrigger } from './lib/billing.js';
 import { handleCalendlyWebhook } from './lib/booking.js';
 import { handlePartnerSignup, handlePartnerClick, handlePartnerPayouts, recordAttributionForPaidLead, normalizeRefCode } from './lib/affiliates.js';
@@ -1072,11 +1072,12 @@ const PRETTY_URLS = {
     for (const msg of batch.messages) {
       const job = msg.body;
       try {
-        if (job.kind === 'email') await processEmailMessage(env, job);
+        if (job.kind === 'email') await processEmailMessage(env, job, msg.attempts);
         else await processWebhookMessage(env, job);
       } catch (e) {
         console.error('queue message failed', e.message);
-        msg.retry();
+        if (e && e.retryDelaySeconds) msg.retry({ delaySeconds: e.retryDelaySeconds });
+        else msg.retry();
       }
     }
   },
@@ -1105,6 +1106,14 @@ const PRETTY_URLS = {
       await dispatchEmailOutbox(env);
     } catch (e) {
       console.error('email outbox sweep failed', e.message);
+    }
+
+    // ── Stale-queued email sweep: rows enqueued but never processed to a
+    // terminal state surface as the 'stuck_queued' failure class.
+    try {
+      await sweepStaleQueuedEmails(env);
+    } catch (e) {
+      console.error('stale-queued email sweep failed', e.message);
     }
 
     // ── Lead and booking automations ──
