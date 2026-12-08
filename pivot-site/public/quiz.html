@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>The Front-Door Check — Sofrito Studio</title>
 <meta name="description" content="Five quick questions that show whether your website and profiles are sending customers to you — or to the place down the street. Free audit from Sofrito Studio.">
-<script defer src="https://umami-jet-alpha.vercel.app/script.js" data-website-id="e7837927-b8d0-4df9-b4e3-2a4f63500408"></script>
+<script src="/js/instrument.js"></script>
 <style>
   :root{
     --green:#2E5B34; --green-deep:#1E3D23; --achiote:#E4572E; --cream:#FBF3E4; --paper:#FFFDF7;
@@ -78,7 +78,7 @@
         <h1>Is your online front door costing you customers?</h1>
         <p class="lede">Answer like a customer, not like the owner. At the end you'll get a straight score — and if there's a leak, the full audit that finds it is free.</p>
         <button class="start-btn" id="btn-start">Start the check</button>
-        <p class="fineprint">No phone number, no spam, no sales call. Your answers and the audit travel by email only.</p>
+        <p class="fineprint">No phone number, no spam, no sales call. We reply by email.</p>
       </div>
 
       <!-- QUESTIONS get injected here -->
@@ -95,14 +95,16 @@
         <div class="score" id="r-score"></div>
         <div class="verdict" id="r-verdict"></div>
         <p class="lede" id="r-body"></p>
-        <label class="fl" for="f-name">Your name</label>
-        <input class="fi" id="f-name" type="text" autocomplete="name" placeholder="e.g. Maria Delgado">
-        <label class="fl" for="f-biz">Business name</label>
-        <input class="fi" id="f-biz" type="text" placeholder="e.g. Delgado's Kitchen">
-        <label class="fl" for="f-email">Email — where the audit goes</label>
-        <input class="fi" id="f-email" type="email" autocomplete="email" placeholder="you@yourbusiness.com">
-        <button class="send" id="btn-send">Send my answers — get the free audit</button>
-        <p class="fineprint">This opens your email app with your answers addressed to hello@sofritostudio.com. Nothing is sent until you press send there. We reply by email — that's the only channel we use.</p>
+        <form id="quiz-request" method="post" action="/api/contact">
+          <label class="fl" for="f-name">Your name</label>
+          <input class="fi" id="f-name" required type="text" autocomplete="name" placeholder="e.g. Maria Delgado">
+          <label class="fl" for="f-biz">Business name (optional)</label>
+          <input class="fi" id="f-biz" type="text" placeholder="e.g. Delgado's Kitchen">
+          <label class="fl" for="f-email">Email — where the audit goes</label>
+          <input class="fi" id="f-email" required type="email" autocomplete="email" placeholder="you@yourbusiness.com">
+          <button class="send" id="btn-send" type="submit">Send my answers — get the free audit</button>
+        </form>
+        <p class="fineprint" id="send-status" role="status" aria-live="polite"></p>
         <a class="alt" href="/">Or see what Sofrito Studio does first</a>
       </div>
     </section>
@@ -110,6 +112,19 @@
 </div>
 
 <script>
+// Load the production collector only for real visits to the commercial site.
+var testMode = window.sofritoTestMode === true || new URLSearchParams(location.search).get("test") === "1";
+if (!testMode && location.hostname === "sofritostudio.com") {
+  var collector = document.createElement("script");
+  collector.src = "https://umami-jet-alpha.vercel.app/script.js";
+  collector.dataset.excludeSearch = "true";
+  collector.dataset.excludeHash = "true";
+  collector.dataset.websiteId = "e7837927-b8d0-4df9-b4e3-2a4f63500408";
+  document.head.appendChild(collector);
+}
+function trackQuiz(name) {
+  if (window.sofritoTrack) window.sofritoTrack(name);
+}
 var QUESTIONS = [
   { q:"A hungry customer taps your website link from Google or Instagram. What happens?",
     a:[["It loads fast and looks like us",2],["It loads — but it's old",1],["It doesn't load, or I don't have a website",0]],
@@ -153,7 +168,7 @@ function renderQ(){
     box.appendChild(b);
   });
 }
-$("btn-start").onclick = function(){ show("scr-q"); renderQ(); };
+$("btn-start").onclick = function(){ show("scr-q"); renderQ(); trackQuiz("quiz_started"); };
 $("btn-next").onclick = function(){
   idx++;
   if (idx < QUESTIONS.length){ renderQ(); }
@@ -167,15 +182,52 @@ $("btn-next").onclick = function(){
     $("r-verdict").textContent = v;
     $("r-body").textContent = body;
     show("scr-result");
+    trackQuiz("quiz_completed");
   }
 };
-$("btn-send").onclick = function(){
-  var name = $("f-name").value.trim(), biz = $("f-biz").value.trim(), email = $("f-email").value.trim();
-  var lines = QUESTIONS.map(function(it,i){ return (i+1) + ". " + it.q + "\n   -> " + (picked[i]||"(skipped)"); }).join("\n");
-  var subject = encodeURIComponent("Free audit request — " + (biz || name || "Front-Door Check"));
-  var body = encodeURIComponent(
-    "Name: " + name + "\nBusiness: " + biz + "\nReply email: " + email + "\nScore: " + total + " of 10\n\nMy Front-Door Check answers:\n" + lines + "\n\nPlease send the free audit to the reply email above. — via sofritostudio.com/quiz");
-  window.location.href = "mailto:hello@sofritostudio.com?subject=" + subject + "&body=" + body;
+var submitKey;
+$("quiz-request").onsubmit = async function(event) {
+  event.preventDefault();
+  var button = $("btn-send");
+  if (button.disabled) return;
+  var status = $("send-status");
+  var name = $("f-name").value.trim();
+  var email = $("f-email").value.trim();
+  if (!name || !email) {
+    status.textContent = "Enter your name and email so we can reply.";
+    return;
+  }
+  var answers = QUESTIONS.map(function(item, index) {
+    return (index + 1) + ". " + item.q + "\n   -> " + picked[index];
+  });
+  var fields = [$("f-name"), $("f-email"), $("f-biz")];
+  fields.forEach(function(field) { field.readOnly = true; });
+  button.disabled = true;
+  status.textContent = "Sending your request…";
+  try {
+    submitKey = submitKey || crypto.randomUUID();
+    var response = await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: name, email: email, business_name: $("f-biz").value.trim(),
+        message: "Front-Door Check audit request\nScore: " + total + " of 10\n\n" + answers.join("\n"),
+        source: "front-door-check-standalone", submit_key: submitKey, test_mode: testMode
+      })
+    });
+    var receipt = await response.json();
+    if (!(response.status === 201 || (response.status === 200 && receipt.duplicate === true)) ||
+        receipt.ok !== true || typeof receipt.id !== "string" || !receipt.id.trim()) {
+      throw new Error("Missing acceptance");
+    }
+  } catch {
+    fields.forEach(function(field) { field.readOnly = false; });
+    button.disabled = false;
+    status.textContent = "We couldn’t confirm your request. Your answers are here. Try again, or email hello@sofritostudio.com.";
+    return;
+  }
+  status.textContent = testMode ? "Test request recorded." : "Your audit request was received.";
+  trackQuiz("quiz_lead_accepted");
 };
 </script>
 </body>

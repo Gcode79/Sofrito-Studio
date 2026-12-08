@@ -503,17 +503,46 @@ async function handleContact(request, env, ctx) {
     return fail('Please include your name, a valid email, and a few words about your business.', 422);
   }
 
-  const rlKey = `rl:contact:${email}`;
-  if (await env.CONFIG.get(rlKey)) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
-  ctx.waitUntil(env.CONFIG.put(rlKey, nowIso(), { expirationTtl: 300 }));
+  const standalone = body.source === 'front-door-check-standalone';
+  const testLead = standalone && body.test_mode === true;
+  const businessName = String(body.business_name || '').trim();
+  const source = testLead ? 'front-door-check-standalone-test' : String(body.source || 'organic').trim();
+  // Keep the public retry token separate from stored lead IDs and checkout keys.
+  let id = uuid();
+  if (standalone) {
+    if (typeof body.submit_key !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.submit_key)) {
+      return fail('Please reload the quiz and try again.', 422);
+    }
+    id = 'quiz_' + await sha256Hex(body.submit_key);
+  }
+
+  async function existingQuizReceipt() {
+    const prior = await env.DB.prepare(
+      'SELECT id, name, email, business_name, message, source FROM leads WHERE id = ?'
+    ).bind(id).first();
+    if (!prior) return null;
+    if (prior.email !== email || prior.name !== name || prior.business_name !== businessName ||
+        prior.message !== message || prior.source !== source) {
+      return fail('A different request was already received for this quiz.', 409);
+    }
+    return json({ ok: true, id: prior.id, duplicate: true }, 200);
+  }
+
+  const rlKey = testLead ? `rl:quiz-test:${email}` : `rl:contact:${email}`;
+  if (await env.CONFIG.get(rlKey)) {
+    const receipt = standalone && await existingQuizReceipt();
+    return receipt || fail('You just sent a message. Reply and I will get back to you soon.', 429);
+  }
+
+  if (!standalone) ctx.waitUntil(env.CONFIG.put(rlKey, nowIso(), { expirationTtl: 300 }));
 
   const lead = {
-    id: uuid(),
+    id,
     created_at: nowIso(),
     name,
     email,
     phone: String(body.phone || '').trim(),
-    business_name: String(body.business_name || '').trim(),
+    business_name: businessName,
     business_type: String(body.business_type || '').trim(),
     package_interest: String(body.package_interest || '').trim(),
     budget: String(body.budget || '').trim(),
@@ -522,19 +551,27 @@ async function handleContact(request, env, ctx) {
     city: String(body.city || '').trim(),
     decision: String(body.decision || '').trim(),
     message,
-    source: String(body.source || 'organic').trim(),
+    source,
     channel: 'contact_form',
     ref_code: normalizeRefCode(body.ref_code) || null,
   };
   lead.score = await scoreLead(env, lead);
   const lang = (request.headers.get('accept-language') || '').toLowerCase().startsWith('es') ? 'es' : 'en';
 
-  await env.DB.prepare(
+  const insert = await env.DB.prepare(
     `INSERT INTO leads (id, created_at, name, email, phone, business_name, business_type, package_interest, budget, stage, timeline, city, decision, message, channel, score, status, source, ref_code)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO NOTHING`
   )
-    .bind(lead.id, lead.created_at, name, email, lead.phone, lead.business_name, lead.business_type, lead.package_interest, lead.budget, lead.stage, lead.timeline, lead.city, lead.decision, message, 'contact_form', lead.score, lead.source, lead.ref_code)
+    .bind(lead.id, lead.created_at, name, email, lead.phone, lead.business_name, lead.business_type, lead.package_interest, lead.budget, lead.stage, lead.timeline, lead.city, lead.decision, message, 'contact_form', lead.score, testLead ? 'test' : 'new', lead.source, lead.ref_code)
     .run();
+
+  if (insert.meta.changes !== 1) {
+    const receipt = standalone && await existingQuizReceipt();
+    return receipt || fail('Could not confirm that the request was saved.', 503);
+  }
+  if (standalone) ctx.waitUntil(env.CONFIG.put(rlKey, nowIso(), { expirationTtl: 300 }));
+  if (testLead) return json({ ok: true, id: lead.id, score: lead.score }, 201);
 
   const baseData = { lead, lang, siteUrl: env.SITE_URL || '' };
   ctx.waitUntil(Promise.all([
@@ -548,23 +585,26 @@ async function handleContact(request, env, ctx) {
     }),
   ]));
   ctx.waitUntil(enqueueWebhook(env, 'lead.new', { ...lead, lang }));
-  ctx.waitUntil(
-    tiktokTrack(env, {
-      event: 'Lead',
-      eventId: `lead-${lead.id}`,
-      user: { email: lead.email, phone_number: lead.phone, external_id: lead.id },
-      page: (env.SITE_URL || 'https://sofritostudio.com') + '/contact.html',
-      ip: request.headers.get('cf-connecting-ip') || '',
-      userAgent: request.headers.get('user-agent') || '',
-      contents: [{
-        content_id: lead.package_interest || 'general-enquiry',
-        content_type: 'product',
-        content_name: lead.package_interest || 'Contact',
-      }],
-      value: 0,
-      currency: 'USD',
-    })
-  );
+  // Standalone quiz measurement uses the privacy-filtered Umami events.
+  if (!standalone) {
+    ctx.waitUntil(
+      tiktokTrack(env, {
+        event: 'Lead',
+        eventId: `lead-${lead.id}`,
+        user: { email: lead.email, phone_number: lead.phone, external_id: lead.id },
+        page: (env.SITE_URL || 'https://sofritostudio.com') + '/contact.html',
+        ip: request.headers.get('cf-connecting-ip') || '',
+        userAgent: request.headers.get('user-agent') || '',
+        contents: [{
+          content_id: lead.package_interest || 'general-enquiry',
+          content_type: 'product',
+          content_name: lead.package_interest || 'Contact',
+        }],
+        value: 0,
+        currency: 'USD',
+      })
+    );
+  }
 
   return json({ ok: true, id: lead.id, score: lead.score }, 201);
 }
@@ -977,6 +1017,7 @@ export default {
 // success_url/cancel_url point at /success.html and /cancelled.html with
 // query params (?session_id=), so those must never 301.
 const PRETTY_URLS = {
+  '/quiz': '/quiz.html',
   '/terms': '/terms.html',
   '/privacy': '/privacy.html',
   '/success': '/success.html',
