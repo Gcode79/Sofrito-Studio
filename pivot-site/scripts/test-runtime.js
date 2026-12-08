@@ -363,13 +363,40 @@ test('concurrent quiz submissions persist one lead and publish one confirmation 
   assert.equal(row.source, quizRequest.source);
   assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM leads').get().n, 1);
   await Promise.all(env.tasks);
-  assert.equal(env.queued.length, 1);
+  // Customer ack + owner notification (the S-3 notify added alongside the
+  // quiz routing): exactly two queued emails for one persisted lead.
+  assert.equal(env.queued.length, 2);
+  assert.equal(env.queued.filter(j => j.template === 'new-lead-notify.html').length, 1);
+  assert.equal(env.queued.filter(j => j.template === 'form-confirm.html').length, 1);
   assert.equal(hooks.length, 1);
   // A retry after a lost receipt must still work inside the cooldown.
   env.CONFIG.get = async key => key.startsWith('rl:contact:') ? 'sent' : null;
   assert.equal((await postContact(env, quizRequest)).status, 200);
   assert.equal((await postContact(env, { ...quizRequest, name: 'Other' })).status, 409);
   assert.equal((await postContact(env, { ...quizRequest, submit_key: crypto.randomUUID() })).status, 429);
+});
+
+test('contact submissions notify the owner; test-mode quiz leads stay silent', async () => {
+  const env = environment();
+  env.NOTIFICATION_EMAIL = 'owner@example.test';
+  const res = await postContact(env, {
+    name: 'Fixture Contact', email: 'contact@example.test', business_name: 'Fixture Kitchen',
+    message: 'A perfectly ordinary enquiry about a website.',
+  });
+  assert.equal(res.status, 201);
+  const { id } = await res.json();
+  await Promise.all(env.tasks);
+  const notify = env.queued.filter(j => j.template === 'new-lead-notify.html');
+  assert.equal(notify.length, 1);
+  assert.equal(notify[0].to, 'owner@example.test');
+  assert.equal(notify[0].lead_id, id);
+  assert.equal(env.queued.filter(j => j.template === 'form-confirm.html' && j.to === 'contact@example.test').length, 1);
+  // A test-mode standalone lead persists flagged as a test and sends nothing.
+  const queuedBefore = env.queued.length;
+  const testRes = await postContact(env, { ...quizRequest, test_mode: true, email: 'testlead@example.test' });
+  assert.equal(testRes.status, 201);
+  await Promise.all(env.tasks);
+  assert.equal(env.queued.length, queuedBefore);
 });
 
 test('contact intake preserves legacy callers and rejects unkeyed standalone submissions', async () => {
