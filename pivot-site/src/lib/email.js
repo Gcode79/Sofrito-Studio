@@ -385,13 +385,36 @@ async function processWebhookMessage(env, job) {
 }
 
 
-async function sentAlready(env, template, leadId) {
+async function sentAlready(env, template, leadId, { includeTerminalFailed = false } = {}) {
   const row = await env.DB.prepare(
     `SELECT 1 FROM emails_sent WHERE template = ? AND json_extract(metadata, '$.lead_id') = ? AND status IN ('queued','sent') LIMIT 1`
   )
     .bind(template, leadId)
     .first();
-  return !!row;
+  if (row) return true;
+  if (!includeTerminalFailed) return false;
+  // Terminal-failure suppression (used by the welcome drip): a step whose
+  // provider failure was permanent (4xx except 429, recorded as
+  // resend_<status> by updateEmailTracking) will never succeed on re-enqueue,
+  // so the drip treats the step as settled instead of re-enqueueing it every
+  // hour forever. Transient failures (429, 5xx, network) do NOT suppress:
+  // the step stays eligible and a later cron can deliver it.
+  // The provider error lives on the paired email_log row (emails_sent has
+  // no error column; updateEmailTracking writes resend_<status> to
+  // email_log.error), keyed by lead and template.
+  const failed = await env.DB.prepare(
+    `SELECT error FROM email_log WHERE lead_id = ? AND type = ? AND status = 'failed' LIMIT 25`
+  )
+    .bind(leadId, template)
+    .all();
+  for (const f of failed.results || []) {
+    const m = /^resend_(\d{3})$/.exec(f.error || '');
+    if (m) {
+      const code = Number(m[1]);
+      if (code >= 400 && code < 500 && code !== 429) return true;
+    }
+  }
+  return false;
 }
 
 async function emailRecordedByEvent(env, template, eventId) {

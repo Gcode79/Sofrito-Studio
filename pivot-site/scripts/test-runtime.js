@@ -541,3 +541,26 @@ test('email tracking pairs the log id; the stale-queued sweep surfaces stuck row
   assert.equal(logRow.error, 'stuck_queued');
   assert.equal(env.DB.raw.prepare('SELECT status FROM emails_sent WHERE id = ?').get(tracked.emails_sent_id).status, 'queued');
 });
+
+test('welcome drip: a terminally failed step is settled, a transiently failed step stays eligible', async () => {
+  const { runLeadAutomations } = await import('../src/lib/automations.js');
+  const env = environment();
+  const tenDaysAgo = new Date(Date.now() - 10 * 86400 * 1000).toISOString();
+  const dripFor = (leadId) => env.queued.filter((j) => j.lead_id === leadId && String(j.template || '').startsWith('welcome-'));
+  const mkLead = (id) => env.DB.raw.prepare(`INSERT INTO leads (id, created_at, name, email, status) VALUES (?, ?, 'Drip', ?, 'new')`).run(id, tenDaysAgo, `${id}@example.test`);
+  const mkFailed = (id, leadId, template, error) => {
+    env.DB.raw.prepare(`INSERT INTO emails_sent (id, to_email, template, status, metadata) VALUES (?, ?, ?, 'failed', ?)`).run(`${id}-sent`, `${leadId}@example.test`, template, JSON.stringify({ lead_id: leadId }));
+    env.DB.raw.prepare(`INSERT INTO email_log (id, lead_id, type, status, error) VALUES (?, ?, ?, 'failed', ?)`).run(`${id}-log`, leadId, template, error);
+  };
+  mkLead('lead-term');
+  mkFailed('t1', 'lead-term', 'welcome-1.html', 'resend_422');
+  mkFailed('t2', 'lead-term', 'welcome-2.html', 'resend_422');
+  mkFailed('t3', 'lead-term', 'welcome-3.html', 'resend_422');
+  mkLead('lead-trans');
+  mkFailed('x1', 'lead-trans', 'welcome-1.html', 'resend_500');
+  mkLead('lead-clean');
+  await runLeadAutomations(env);
+  assert.equal(dripFor('lead-term').length, 0, 'terminally failed steps are never re-enqueued');
+  assert.equal(dripFor('lead-trans').filter((j) => j.template === 'welcome-1.html').length, 1, 'a transient failure does not suppress the step');
+  assert.equal(dripFor('lead-clean').filter((j) => j.template === 'welcome-1.html').length, 1, 'an untouched lead still receives the drip');
+});
