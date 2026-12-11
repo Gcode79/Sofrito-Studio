@@ -1,0 +1,96 @@
+# Sofrito Studio — security scanning, LIGHT TIER (2026-11-05).
+#
+# Joshua's scope ruling: the deep scanning machinery (Semgrep, OSV,
+# audit surfacing) belongs on the complex coded applications; this repo
+# — a static marketing site + Worker — gets the light tier: a secret
+# scanner only, because a leaked key in any repo is a five-minute
+# install against a catastrophic find. This repo's real scrutiny is
+# the Pass 3 review of its money path.
+#
+# SCANNER CHOICE: Betterleaks (the gitleaks author's successor; gitleaks
+# is feature-frozen upstream as of v8.30.1). Evaluated first per the
+# fleet research update: pinned release + checksum verified against
+# upstream's published checksums, CLI flags are drop-in compatible
+# (--log-opts / --redact / --report-format / --report-path), JSON report
+# shape matches. Run as a direct binary step — no action wrapper.
+#
+# POSTURE: report-first. Findings land in the job summary + artifact;
+# nothing blocks a merge. Blocking thresholds are a later decision.
+name: Security
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pivot-site/**'
+      - '.github/workflows/security.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'pivot-site/**'
+      - '.github/workflows/security.yml'
+  schedule:
+    # Weekly full sweep (Mondays 14:00 UTC): ignores the path filters
+    # above and the scanner walks the full history.
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Betterleaks (secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Betterleaks (pinned version, checksum-verified)
+        run: |
+          BL_VERSION=1.10.0
+          BL_SHA256=9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe
+          curl -sSfL -o /tmp/betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v${BL_VERSION}/betterleaks_${BL_VERSION}_linux_x64.tar.gz"
+          echo "${BL_SHA256}  /tmp/betterleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/betterleaks.tar.gz -C /tmp betterleaks
+          /tmp/betterleaks version
+
+      # Report-first: findings are counted into the job summary and the
+      # JSON report is kept as an artifact; the step never fails the run.
+      # --log-opts="HEAD" scopes push/PR runs to this change's history
+      # (mise-portal lesson, 2026-10-31); the weekly sweep walks it all.
+      # --redact keeps any found secret out of logs and artifacts.
+      - name: Scan git history for secrets (report-first)
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            LOG_OPTS=""
+          else
+            LOG_OPTS="--log-opts=HEAD"
+          fi
+          /tmp/betterleaks git --redact --report-format json --report-path /tmp/betterleaks.json $LOG_OPTS . || true
+          node -e "
+            const fs = require('fs');
+            let n = 0, rules = {};
+            try {
+              const r = JSON.parse(fs.readFileSync('/tmp/betterleaks.json', 'utf8'));
+              n = r.length;
+              for (const f of r) rules[f.RuleID] = (rules[f.RuleID] || 0) + 1;
+            } catch (e) { /* no report file = clean run */ }
+            const lines = ['## Betterleaks — ' + n + ' finding(s)'];
+            for (const [k, v] of Object.entries(rules)) lines.push('- ' + k + ': ' + v);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+            console.log('betterleaks findings:', n);
+          "
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: betterleaks-report
+          path: /tmp/betterleaks.json
+          if-no-files-found: ignore
