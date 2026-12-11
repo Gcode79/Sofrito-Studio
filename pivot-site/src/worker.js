@@ -443,14 +443,25 @@ async function handleFoundingApplication(request, env, ctx) {
   const created_at = nowIso();
   const notes = `Showcase: ${showcase_link || '—'}` + (message ? `\n\nAnything else: ${message}` : '');
 
-  const existing = await env.DB.prepare(`SELECT id FROM leads WHERE id = ? LIMIT 1`).bind(id).first();
+  const existing = await env.DB.prepare(`SELECT id, notes FROM leads WHERE id = ? LIMIT 1`).bind(id).first();
   if (existing) {
+    // The notes column is shared: this handler stamps it with the
+    // applicant's showcase line, and the owner writes CRM notes into
+    // the same column via PATCH /api/leads/:id. A re-post may refresh
+    // the applicant's own stamp, but it must never overwrite notes
+    // the owner has written — the /api/lead upsert follows the same
+    // rule (a resubmission refreshes applicant fields, it does not
+    // destroy data the applicant does not own).
+    const ownerNotes =
+      typeof existing.notes === 'string' && existing.notes !== '' && !existing.notes.startsWith('Showcase: ')
+        ? existing.notes
+        : null;
     await env.DB.prepare(
       `UPDATE leads SET name = ?, phone = COALESCE(NULLIF(?, ''), phone),
         business_name = ?, business_type = COALESCE(NULLIF(?, ''), business_type),
         message = ?, notes = ?, updated_at = ?, submit_key = COALESCE(?, submit_key)
        WHERE id = ?`
-    ).bind(name, phone, business_name, business_type, fit_reason, notes, created_at, submitKey, id).run();
+    ).bind(name, phone, business_name, business_type, fit_reason, ownerNotes ?? notes, created_at, submitKey, id).run();
     return json({ ok: true, id, duplicate: true }, 200);
   }
 

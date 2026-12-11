@@ -184,7 +184,12 @@ async function tiktokTrack(env, { event, eventId, user, page, contents, value, c
           event,
           event_id: eventId,
           event_time: Math.floor(Date.now() / 1000),
-          test_event_code: 'TEST95993',
+          // Test events are opt-in per environment: set
+          // TIKTOK_TEST_EVENT_CODE in a staging/dev environment to
+          // route events to TikTok's test queue. Production payloads
+          // omit the field entirely (a hard-coded code shipped every
+          // production event as a test event until 2026-11-09).
+          ...(env.TIKTOK_TEST_EVENT_CODE ? { test_event_code: env.TIKTOK_TEST_EVENT_CODE } : {}),
           user: norm,
           ...(Object.keys(context).length ? { context } : {}),
           properties: {

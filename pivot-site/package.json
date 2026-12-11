@@ -13,12 +13,19 @@
     "generate:social": "node scripts/generate-social-batch.js",
     "generate:newsletter": "node scripts/generate-newsletter.js",
     "generate:case-study": "node scripts/generate-case-study.js",
-    "check": "npm run lint && node --check src/worker.js && node --check src/lib/pure.js && node --check src/lib/http.js && node --check src/lib/email.js && node --check src/lib/billing.js && node --check src/lib/booking.js && node --check src/lib/automations.js && node --check scripts/ai-lib.js && node --check scripts/generate-blog-post.js && node --check scripts/generate-social-batch.js && node --check scripts/generate-newsletter.js && node --check scripts/generate-case-study.js && node --check scripts/smoke-test-apis.js && node --check public/js/site.js && node --check scripts/test-queue.js && node --check scripts/test-payments.js && node --check scripts/html-loader.mjs && node --check src/lib/outbox.js && node --check scripts/test-runtime.js",
+    "check": "npm run lint && node --check src/worker.js && node --check src/lib/pure.js && node --check src/lib/http.js && node --check src/lib/email.js && node --check src/lib/billing.js && node --check src/lib/booking.js && node --check src/lib/automations.js && node --check scripts/ai-lib.js && node --check scripts/generate-blog-post.js && node --check scripts/generate-social-batch.js && node --check scripts/generate-newsletter.js && node --check scripts/generate-case-study.js && node --check scripts/smoke-test-apis.js && node --check public/js/site.js && node --check scripts/test-queue.js && node --check scripts/test-payments.js && node --check scripts/html-loader.mjs && node --check src/lib/outbox.js && node --check scripts/test-runtime.js && node --check scripts/test-email.js && node --check scripts/test-founding.js && node --check scripts/verify-founding-status.mjs && node --check scripts/verify-phone-contract.mjs && node --check scripts/verify-homepage-contract.mjs && node --check scripts/verify-css-drift.mjs && node --check scripts/verify-external-links.mjs",
     "smoke:api": "node scripts/smoke-test-apis.js",
     "test:queue": "node scripts/test-queue.js",
     "test:payments": "node scripts/test-payments.js",
     "lint": "eslint src scripts",
-    "test:runtime": "node --test scripts/test-runtime.js"
+    "test:runtime": "node --test scripts/test-runtime.js",
+    "test:email": "node --test scripts/test-email.js",
+    "test:founding": "node --test scripts/test-founding.js",
+    "verify:founding-status": "node scripts/verify-founding-status.mjs",
+    "verify:phone-contract": "node scripts/verify-phone-contract.mjs",
+    "verify:homepage": "node --test scripts/verify-homepage-contract.mjs",
+    "verify:css": "node scripts/verify-css-drift.mjs",
+    "verify:links": "node scripts/verify-external-links.mjs"
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.20",
