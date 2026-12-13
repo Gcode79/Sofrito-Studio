@@ -226,7 +226,9 @@ $("quiz-request").onsubmit = async function(event) {
     status.textContent = "We couldn’t confirm your request. Your answers are here. Try again, or email hello@sofritostudio.com.";
     return;
   }
-  status.textContent = testMode ? "Test request recorded." : "Your audit request was received.";
+  status.textContent = testMode ? "Test request recorded." : (receipt.duplicate === true
+      ? "Already received \u2014 your audit request is in. No need to send it again."
+      : "Your audit request was received.");
   trackQuiz("quiz_lead_accepted");
 };
 </script>

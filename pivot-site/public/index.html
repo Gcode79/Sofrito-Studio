@@ -1207,6 +1207,11 @@ $("fq-send-btn").onclick=function(){
   .then(function(res){ return res.json().catch(function(){return {};}).then(function(data){ return {ok:res.ok,data:data}; }); })
   .then(function(r){
     if(!r.ok){ throw new Error(r.data && r.data.error ? r.data.error : "send failed"); }
+    if(r.data && r.data.duplicate===true){
+      btn.textContent="Already sent \u2014 your free audit is on its way";
+      showStatus("Already received \u2014 your answers are in. The free audit goes to "+email+" \u2014 keep an eye on that inbox.",true);
+      return;
+    }
     btn.textContent="Sent \u2014 your free audit is on its way";
     showStatus("Your answers are in. The free audit goes to "+email+" \u2014 keep an eye on that inbox.",true);
   })
