@@ -528,7 +528,28 @@ async function handleContact(request, env, ctx) {
     return json({ ok: true, id: prior.id, duplicate: true }, 200);
   }
 
+  // Embedded-path receipt recovery (2026-12-05, quiz partials C): if an
+  // identical request from this email already committed inside the
+  // cooldown window, a retry is a REPLAY of a received request — hand
+  // back the original receipt, never the cooldown error. This closes
+  // the lost-response trap: the first response can be lost in transit
+  // after the lead committed, and the sender's retry must learn that
+  // the request landed. Different content in the window is a genuinely
+  // new message and keeps the cooldown.
+  async function existingEmbeddedReceipt() {
+    const since = new Date(Date.now() - 300_000).toISOString();
+    const prior = await env.DB.prepare(
+      'SELECT id, message FROM leads WHERE email = ? AND source = ? AND channel = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1'
+    ).bind(email, source, 'contact_form', since).first();
+    if (!prior || prior.message !== message) return null;
+    return json({ ok: true, id: prior.id, duplicate: true }, 200);
+  }
+
   const rlKey = testLead ? `rl:quiz-test:${email}` : `rl:contact:${email}`;
+  if (!standalone && !testLead) {
+    const replay = await existingEmbeddedReceipt();
+    if (replay) return replay;
+  }
   if (await env.CONFIG.get(rlKey)) {
     const receipt = standalone && await existingQuizReceipt();
     return receipt || fail('You just sent a message. Reply and I will get back to you soon.', 429);

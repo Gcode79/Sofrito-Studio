@@ -518,7 +518,6 @@ test('standalone quiz analytics drop submitted fields and isolate marked QA traf
     }
   }
 });
-||||||| test-runtime.base
 
 test('email tracking pairs the log id; the stale-queued sweep surfaces stuck rows as their own failure class', async () => {
   const { trackEmailQueued, sweepStaleQueuedEmails } = await import('../src/lib/email.js');
