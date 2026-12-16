@@ -545,6 +545,18 @@ async function handleContact(request, env, ctx) {
     return json({ ok: true, id: prior.id, duplicate: true }, 200);
   }
 
+  // Abuse containment (2026-12-16): per-IP submission counter. The
+  // per-email cooldown alone let one IP rotate emails without limit,
+  // queueing two emails per accepted submission. 10 per 5 minutes per
+  // IP leaves legitimate shared-IP use (offices, cafes) untouched while
+  // bounding amplification. Receipt-recovery behavior is unchanged: the
+  // replay checks below still run for requests that pass this gate.
+  const ipForRl = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+  const ipRlKey = `rl:contact-ip:${ipForRl}`;
+  const ipCount = parseInt(await env.CONFIG.get(ipRlKey) || '0', 10);
+  if (ipCount >= 10) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
+  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 300 }));
+
   const rlKey = testLead ? `rl:quiz-test:${email}` : `rl:contact:${email}`;
   if (!standalone && !testLead) {
     const replay = await existingEmbeddedReceipt();
