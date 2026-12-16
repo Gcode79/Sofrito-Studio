@@ -386,8 +386,15 @@ async function processWebhookMessage(env, job) {
 
 
 async function sentAlready(env, template, leadId) {
+  // 'failed' suppresses too (containment 2026-12-16): a failed row is the
+  // TERMINAL record of its enqueue — permanent failures are acknowledged
+  // immediately and transient failures at the bounded retry ceiling (see
+  // the retry policy above). Before this change the drip re-enqueued the
+  // step hourly under a fresh id, resurrecting terminal failures forever
+  // (12,899 failed rows in production). Scheduler cycles never resurrect
+  // a terminal failure; recovery is manual, from the recorded row.
   const row = await env.DB.prepare(
-    `SELECT 1 FROM emails_sent WHERE template = ? AND json_extract(metadata, '$.lead_id') = ? AND status IN ('queued','sent') LIMIT 1`
+    `SELECT 1 FROM emails_sent WHERE template = ? AND json_extract(metadata, '$.lead_id') = ? AND status IN ('queued','sent','failed') LIMIT 1`
   )
     .bind(template, leadId)
     .first();
@@ -395,8 +402,10 @@ async function sentAlready(env, template, leadId) {
 }
 
 async function emailRecordedByEvent(env, template, eventId) {
+  // Same containment as sentAlready: a terminal 'failed' record counts
+  // as recorded — scheduler-driven consumers must not re-enqueue it.
   const row = await env.DB.prepare(
-    `SELECT 1 FROM emails_sent WHERE template = ? AND json_extract(metadata, '$.event_id') = ? AND status IN ('queued','sent') LIMIT 1`
+    `SELECT 1 FROM emails_sent WHERE template = ? AND json_extract(metadata, '$.event_id') = ? AND status IN ('queued','sent','failed') LIMIT 1`
   )
     .bind(template, eventId)
     .first();
