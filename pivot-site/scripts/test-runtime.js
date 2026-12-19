@@ -921,6 +921,46 @@ test('payment identity: missing payment intent preserves current-payment credit 
  assert.equal((await resolveSessionCreditCents(env, 'buyer', true)).cents, 40000);
 });
 
+test('unmatched dispute cannot affect another customer\'s credit or status', async () => {
+  const env = await creditFixture(), db = env.DB.raw;
+  // Another customer with their own payment, PI and credit
+  db.exec("INSERT INTO leads(id,created_at,name,email,status,stripe_payment_intent_id,paid_amount_cents,dispute_open) VALUES('other_lead','2021','Other','other@example.test','paid','pi_other',40000,0)");
+  // Unmatched dispute with NO payment intent — nothing can be attributed to any lead
+  await okDispute(env, 'evt_unmatched_no_pi', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched_no_pi', pi: '', chargeId: 'ch_none' });
+  assert.equal(db.prepare("select status from leads where id='other_lead'").get().status, 'paid', 'another customer\'s status untouched');
+  assert.equal(db.prepare("select dispute_open from leads where id='other_lead'").get().dispute_open, 0, 'another customer\'s dispute flag untouched');
+  assert.equal(db.prepare("select refunded_amount_cents from leads where id='other_lead'").get().refunded_amount_cents, 0, 'another customer\'s refunded amount untouched');
+  assert.equal(db.prepare("select paid_amount_cents from leads where id='other_lead'").get().paid_amount_cents, 40000, 'another customer\'s paid amount untouched');
+  // Buyer's credit is untouched
+  assert.equal((await resolveSessionCreditCents(env, 'buyer', true)).cents, 40000, 'buyer credit untouched');
+});
+
+test('unmatched dispute cannot disappear without an actionable reconciliation record', async () => {
+  const env = await creditFixture(), db = env.DB.raw;
+  // Create an ambiguous legacy movement so the unmatched dispute routes to reconciliation
+  db.exec("INSERT INTO revenue(source,source_id,amount_cents,paid,description,occurred_at) VALUES('stripe','legacy-unmatched',-40000,0,'dispute opened',strftime('%Y-%m-%dT%H:%M:%fZ','now'))");
+  const before = db.prepare('select count(*) n from dispute_reconciliation').get().n;
+  await okDispute(env, 'evt_unmatched_ambiguous', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched_ambiguous', pi: '', chargeId: 'ch_none', amount: 40000 });
+  const after = db.prepare('select count(*) n from dispute_reconciliation').get().n;
+  assert.equal(after, before + 1, 'unmatched ambiguous event creates a reconciliation record');
+  const rec = db.prepare("select * from dispute_reconciliation where event_id='evt_unmatched_ambiguous'").get();
+  assert.ok(rec, 'reconciliation record exists and is queryable');
+  assert.equal(rec.dispute_id, 'dp_unmatched_ambiguous', 'reconciliation record captures the dispute id');
+  assert.equal(rec.candidate_count, 1, 'reconciliation record flags the ambiguous candidate for founder review');
+});
+
+test('unmatched dispute cannot create misleading financial records on any lead', async () => {
+  const env = await creditFixture(), db = env.DB.raw;
+  await okDispute(env, 'evt_unmatched_financial', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched_financial', pi: '', chargeId: '' });
+  // No lead's paid_amount_cents is altered
+  assert.equal(db.prepare("select paid_amount_cents from leads where id='buyer'").get().paid_amount_cents, 40000, 'buyer paid amount untouched');
+  // The movement key revenue row exists (deduped source_id), not a spurious per-lead row
+  assert.equal(db.prepare("select count(*) n from revenue where source_id='dispute:dp_unmatched_financial:opened'").get().n, 1, 'movement key revenue row recorded once');
+  // Redelivery is idempotent — no duplicate revenue row
+  await okDispute(env, 'evt_unmatched_financial', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched_financial', pi: '', chargeId: '' });
+  assert.equal(db.prepare("select count(*) n from revenue where source_id='dispute:dp_unmatched_financial:opened'").get().n, 1, 'redelivery does not duplicate the movement row');
+});
+
 test('provider failure: Stripe API lookup failures are logged and do not block handler', async t => {
  const env = await creditFixture(), db = env.DB.raw;
  env.STRIPE_API_KEY = 'synthetic';
