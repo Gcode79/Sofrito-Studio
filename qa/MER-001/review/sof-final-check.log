@@ -1,0 +1,18 @@
+
+> sofrito-studio-site@1.0.0 check
+> npm run lint && node --check src/worker.js && node --check src/lib/pure.js && node --check src/lib/http.js && node --check src/lib/email.js && node --check src/lib/billing.js && node --check src/lib/booking.js && node --check src/lib/automations.js && node --check scripts/ai-lib.js && node --check scripts/generate-blog-post.js && node --check scripts/generate-social-batch.js && node --check scripts/generate-newsletter.js && node --check scripts/generate-case-study.js && node --check scripts/smoke-test-apis.js && node --check public/js/site.js && node --check scripts/test-queue.js && node --check scripts/test-payments.js && node --check scripts/html-loader.mjs && node --check src/lib/outbox.js && node --check scripts/test-runtime.js
+
+
+> sofrito-studio-site@1.0.0 lint
+> eslint src scripts
+
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

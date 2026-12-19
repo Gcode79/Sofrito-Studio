@@ -1,0 +1,63 @@
+✔ migrations and signed webhook entry points work; test events cannot mutate data (77.941484ms)
+✔ stream limits count UTF-8 bytes and cancel oversized bodies (8.59665ms)
+✔ qualifying automation and TikTok tracking resolve their dependencies (54.380145ms)
+✔ invoice retry resumes saved invoice and does not duplicate its line (3.595898ms)
+✔ refund affects only the matching current payment, never another same-email purchase (25.278847ms)
+email outbox dispatch failed fe4e60039318bd265697e4ad1ad52e480f62779aafc9ecc04e69985ffab17aed
+✔ outbox recovers partial dispatch with stable identities and suppresses sent redelivery (63.829333ms)
+✔ scheduler rejects unauthorized requests, future dates and drafts; claims once under concurrency (20.607643ms)
+✔ scheduler retains claim after uncertain provider outcome (20.172756ms)
+invoice send ambiguous, requires manual verification in_open
+invoice send ambiguous, requires manual verification in_ambig
+✔ paid checkout handler persists both deliveries and safely replays the event (33.952083ms)
+✔ CR1 blocker: legacy pending invoice reconciles via metadata instead of duplicating (2.112214ms)
+✔ CR2: sent delivery status is terminal, failure update cannot overwrite it (19.78491ms)
+✔ CR3: resuming an already-paid invoice returns paid status (0.845568ms)
+✔ CR4: resuming an open invoice does not re-send (1.290982ms)
+✔ CR5: ambiguous open resume returns reconciliation-required, not sent (1.012171ms)
+✔ CR6: v2 row with transient failure retries creation, never hits legacy path (23.971104ms)
+✔ CR7: paid resume persists Stripe paid_at to invoice row (22.3681ms)
+✔ CR8: retry with conflicting honor_expired_credit is rejected, amount locked (23.134485ms)
+✔ concurrent quiz submissions persist one lead and publish one confirmation and CRM event (57.325814ms)
+✔ contact submissions notify the owner; test-mode quiz leads stay silent (22.792777ms)
+✔ contact intake requires Turnstile for new submissions and rejects unkeyed standalone submissions (19.041925ms)
+email outbox dispatch failed 345959ae32c80e1ed4a1f68cf4abca3c8d77a2dfc17964437cb6ca22baab69b0
+✔ intake notifications persist to the outbox and recover when a queue send fails (24.565439ms)
+✔ founding application mails through the outbox and a reapplication preserves stored notes (39.373781ms)
+email sweep: 1 row(s) stuck in 'queued' past 6h marked failed (class: stuck_queued)
+✔ quiz retains answers across storage failure and lost receipt, confirming only one persisted lead (24.988088ms)
+✔ a successful HTTP status without a persisted quiz receipt keeps the form retryable (4.442338ms)
+✔ the published /quiz path serves the standalone quiz for GET and HEAD (16.04966ms)
+✔ standalone quiz analytics drop submitted fields and isolate marked QA traffic (2.306368ms)
+✔ email tracking pairs the log id; the stale-queued sweep surfaces stuck rows as their own failure class (16.770271ms)
+✔ contact IP limiter degrades to the KV counter when the D1 counter fails (50.187322ms)
+✔ credit basis: a fully refunded session payment yields no credit (21.132828ms)
+✔ credit basis: a partial refund reduces the credit to the retained amount (32.50197ms)
+✔ credit basis: an open dispute suspends the credit; closing won restores it (25.965415ms)
+✔ credit basis: a dispute closed lost voids the credit like a refund (18.571184ms)
+✔ credit basis: an out-of-order older refund event cannot reduce the recorded basis (27.374046ms)
+✔ credit basis: migration 0024 backfills pre-0023 refunded and disputed rows (24.339316ms)
+✔ credit basis: a non-schema basis read failure is ambiguous and authorizes no credit (21.543588ms)
+✔ credit basis: the pre-schema (no such column) read still takes the legacy fallback (18.226422ms)
+dispute could not be matched to a lead by payment intent dp_pi_credit pi_credit
+✔ credit basis: a dispute against a previous payment cannot touch the repurchased basis (21.539989ms)
+✔ credit basis: the dispute basis write itself is bound to payment identity (resolve/write race) (33.662744ms)
+✔ contact IP limiter KV fallback names an unparseable stored value as counter corruption (21.770611ms)
+✔ MER-008 local inquiry, session, final invoice, replay and refund reconcile (44.522308ms)
+[Object: null prototype] { status: 'paid', dispute_open: 0 }
+✔ late created after won (35.673035ms)
+initial 500
+retry 201
+✔ outbox write failure then receipt recovery (30.71707ms)
+✔ additional different delivery id (20.430205ms)
+✔ additional conflicting test receipt (17.676049ms)
+✔ additional transaction rollback (34.375273ms)
+✔ additional closure rollback (22.812257ms)
+ℹ tests 46
+ℹ suites 0
+ℹ pass 46
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1429.486336

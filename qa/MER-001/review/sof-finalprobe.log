@@ -1,0 +1,32 @@
+WARNING test-runtime: ../../post-scheduler NOT FOUND — the 2 scheduler tests in this file will be SKIPPED in this run. They run in full on machines that have the folder (studio PC).
+after late open [Object: null prototype] { status: 'disputed', dispute_open: 1 } [Object: null prototype] { n: 3, total: -40000 }
+✖ extended history true (118.438904ms)
+after late open [Object: null prototype] { status: 'paid', dispute_open: 0 } [Object: null prototype] { n: 2, total: 0 }
+✔ extended history false (30.154007ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 432.35994
+
+✖ failing tests:
+
+test at scripts/test-runtime.js:1097:38
+✖ extended history true (118.438904ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  4 !== 2
+  
+      at TestContext.<anonymous> (file:///workspace/work/sof-finalprobe/scripts/test-runtime.js:1107:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 4,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
