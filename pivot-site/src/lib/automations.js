@@ -6,7 +6,7 @@
 
 import { json, fail, uuid, nowIso, daySince, formatSessionDate, paidAtMs, PACKAGE_FALLBACK, calendlyPrefillUrl, nowEpoch, readWebhookText } from './http.js';
 import { isoCutoffSql } from './pure.js';
-import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents } from './email.js';
+import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
 import { getSessionPriceCents, ensureFreshCheckoutUrl, splitMilestoneAmounts } from './billing.js';
 import { bookingLead } from './booking.js';
 
@@ -45,20 +45,33 @@ async function handleUnbilledFinalSweep(env) {
     // collectible final balance is the full $997 sprint price, not $597.
     // Quoting $597 here would risk under-billing a late session.
     let creditExpired = false;
-    const booking = await env.DB.prepare(
-      `SELECT scheduled_for FROM calendly_bookings
-       WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
-       ORDER BY scheduled_for ASC LIMIT 1`
-    )
-      .bind(row.id)
-      .first();
-    const anchor = (booking && booking.scheduled_for) || row.paid_at;
+    // Anchor to the payment time first; latest booking as fallback
+    // (the oldest-booking anchor could expire a newer credit early).
+    let anchor = row.paid_at || null;
+    if (!anchor) {
+      const booking = await env.DB.prepare(
+        `SELECT scheduled_for FROM calendly_bookings
+         WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+         ORDER BY scheduled_for DESC LIMIT 1`
+      )
+        .bind(row.id)
+        .first();
+      anchor = (booking && booking.scheduled_for) || null;
+    }
     if (anchor) creditExpired = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000) > 30;
     const sprintCents = (PACKAGE_FALLBACK.sprint || {}).price_cents || 99700;
     // P2-3: credit what the client actually paid (falls back to the KV
     // price for pre-existing paid rows or pre-migration).
-    const paidCents = await getLeadPaidAmountCents(env, row.id);
-    const sessionCents = creditExpired ? 0 : (paidCents || Number(await getSessionPriceCents(env)));
+    // These rows are paid leads by construction, so a missing
+    // verified amount is AMBIGUOUS: never quote a balance built on
+    // the current price. Skip the notify (it stays eligible) and
+    // log for founder reconciliation.
+    const credit = await resolveSessionCreditCents(env, row.id, true);
+    if (credit.ambiguous && !creditExpired) {
+      console.error('unbilled-final notify skipped: paid lead without a verified session amount', row.id);
+      continue;
+    }
+    const sessionCents = creditExpired ? 0 : credit.cents;
     const finalCents = splitMilestoneAmounts(sprintCents, sessionCents).final;
     const finalBalance = `$${(finalCents / 100).toFixed(0)}`;
     const creditNote = creditExpired
@@ -121,7 +134,8 @@ async function handleBookingSafetyNet(env) {
     }
     if (days >= 7 && !(await sentAlready(env, 'unbooked-session-notify.html', lead.id))) {
       // The paid amount, not a hardcoded $400: SESSION_PRICE_CENTS may be overridden.
-      const paidDollars = `$${(Number(await getSessionPriceCents(env)) / 100).toFixed(0)}`;
+      const paidAmt = await getLeadPaidAmountCents(env, lead.id);
+      const paidDollars = paidAmt ? `$${(paidAmt / 100).toFixed(0)}` : 'a session payment (amount unverified)';
       await enqueueEmail(env, {
         kind: 'email',
         to: env.NOTIFICATION_EMAIL || '',
