@@ -1,0 +1,63 @@
+
+> sofrito-studio-site@1.0.0 test:runtime
+> node --test scripts/test-runtime.js
+
+WARNING test-runtime: ../../post-scheduler NOT FOUND — the 2 scheduler tests in this file will be SKIPPED in this run. They run in full on machines that have the folder (studio PC).
+✔ migrations and signed webhook entry points work; test events cannot mutate data (48.590068ms)
+✔ stream limits count UTF-8 bytes and cancel oversized bodies (4.813027ms)
+✔ qualifying automation and TikTok tracking resolve their dependencies (29.845191ms)
+✔ invoice retry resumes saved invoice and does not duplicate its line (3.08189ms)
+✔ refund affects only the matching current payment, never another same-email purchase (16.644418ms)
+email outbox dispatch failed fe4e60039318bd265697e4ad1ad52e480f62779aafc9ecc04e69985ffab17aed
+✔ outbox recovers partial dispatch with stable identities and suppresses sent redelivery (17.15262ms)
+﹣ scheduler rejects unauthorized requests, future dates and drafts; claims once under concurrency (0.164557ms) # post-scheduler sibling folder (../../post-scheduler) not present on this machine — scheduler tests run in full where it exists (studio PC)
+﹣ scheduler retains claim after uncertain provider outcome (0.077356ms) # post-scheduler sibling folder (../../post-scheduler) not present on this machine — scheduler tests run in full where it exists (studio PC)
+invoice send ambiguous, requires manual verification in_open
+invoice send ambiguous, requires manual verification in_ambig
+✔ paid checkout handler persists both deliveries and safely replays the event (18.248622ms)
+✔ CR1 blocker: legacy pending invoice reconciles via metadata instead of duplicating (1.208532ms)
+✔ CR2: sent delivery status is terminal, failure update cannot overwrite it (14.775535ms)
+✔ CR3: resuming an already-paid invoice returns paid status (0.479248ms)
+✔ CR4: resuming an open invoice does not re-send (0.561662ms)
+✔ CR5: ambiguous open resume returns reconciliation-required, not sent (0.317957ms)
+✔ CR6: v2 row with transient failure retries creation, never hits legacy path (15.813251ms)
+✔ CR7: paid resume persists Stripe paid_at to invoice row (13.452101ms)
+✔ CR8: retry with conflicting honor_expired_credit is rejected, amount locked (13.417949ms)
+✔ concurrent quiz submissions persist one lead and publish one confirmation and CRM event (21.974319ms)
+✔ contact submissions notify the owner; test-mode quiz leads stay silent (15.740672ms)
+✔ contact intake requires Turnstile for new submissions and rejects unkeyed standalone submissions (15.921003ms)
+email outbox dispatch failed e5d5452eedb75852f4812493a7308ccb18fd639226cc34ea0327df233df29b80
+✔ intake notifications persist to the outbox and recover when a queue send fails (17.901112ms)
+✔ founding application mails through the outbox and a reapplication preserves stored notes (18.388613ms)
+email sweep: 1 row(s) stuck in 'queued' past 6h marked failed (class: stuck_queued)
+✔ quiz retains answers across storage failure and lost receipt, confirming only one persisted lead (20.514811ms)
+✔ a successful HTTP status without a persisted quiz receipt keeps the form retryable (3.937324ms)
+✔ the published /quiz path serves the standalone quiz for GET and HEAD (14.015184ms)
+✔ standalone quiz analytics drop submitted fields and isolate marked QA traffic (2.104787ms)
+✔ email tracking pairs the log id; the stale-queued sweep surfaces stuck rows as their own failure class (16.786109ms)
+✔ contact IP limiter degrades to the KV counter when the D1 counter fails (29.295697ms)
+✔ credit basis: a fully refunded session payment yields no credit (19.877766ms)
+✔ credit basis: a partial refund reduces the credit to the retained amount (22.053408ms)
+✔ credit basis: an open dispute suspends the credit; closing won restores it (21.264124ms)
+✔ credit basis: a dispute closed lost voids the credit like a refund (23.410373ms)
+✔ credit basis: an out-of-order older refund event cannot reduce the recorded basis (16.735093ms)
+✔ credit basis: migration 0024 backfills pre-0023 refunded and disputed rows (16.290847ms)
+✔ credit basis: a non-schema basis read failure is ambiguous and authorizes no credit (17.005589ms)
+✔ credit basis: the pre-schema (no such column) read still takes the legacy fallback (14.062206ms)
+dispute could not be matched to a lead by payment intent dp_pi_credit pi_credit
+✔ credit basis: a dispute against a previous payment cannot touch the repurchased basis (16.816856ms)
+✔ credit basis: the dispute basis write itself is bound to payment identity (resolve/write race) (16.290296ms)
+✔ contact IP limiter KV fallback names an unparseable stored value as counter corruption (13.975225ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 730.716859
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

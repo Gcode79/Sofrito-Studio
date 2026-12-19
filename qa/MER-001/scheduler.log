@@ -1,0 +1,10 @@
+✔ scheduler rejects unauthorized requests, future dates and drafts; claims once under concurrency (46.685089ms)
+✔ scheduler retains claim after uncertain provider outcome (14.905276ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 232.043891

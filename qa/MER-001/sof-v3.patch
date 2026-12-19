@@ -1,0 +1,1648 @@
+diff --git a/pivot-site/migrations/0021_revenue_net_views.sql b/pivot-site/migrations/0021_revenue_net_views.sql
+new file mode 100644
+index 0000000..acc53e6
+--- /dev/null
++++ b/pivot-site/migrations/0021_revenue_net_views.sql
+@@ -0,0 +1,21 @@
++-- 0021: monthly revenue must reconcile with the pipeline view.
++-- Refund/dispute rows are recorded with paid = 0 (contra entries);
++-- the 0005 monthly view filtered WHERE paid = 1, so refunds vanished
++-- from monthly revenue while v_pipeline summed every row — the two
++-- reports disagreed and the monthly figure overstated net revenue.
++-- New shape: `dollars` is NET (all rows), with gross and contra
++-- broken out as distinct measures. Existing columns keep their
++-- names and order; the two measures are additive columns.
++DROP VIEW IF EXISTS v_monthly_revenue;
++CREATE VIEW IF NOT EXISTS v_monthly_revenue AS
++SELECT
++  strftime('%Y-%m', occurred_at) AS month,
++  source,
++  COUNT(*) AS transaction_count,
++  SUM(amount_cents)/100.0 AS dollars,
++  COALESCE(SUM(CASE WHEN metadata IS NOT NULL THEN 1 ELSE 0 END),0) AS with_meta,
++  COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents ELSE 0 END),0)/100.0 AS gross_dollars,
++  COALESCE(SUM(CASE WHEN amount_cents < 0 THEN amount_cents ELSE 0 END),0)/100.0 AS contra_dollars
++FROM revenue
++GROUP BY month, source
++ORDER BY month DESC;
+diff --git a/pivot-site/migrations/0022_rate_limit_counters.sql b/pivot-site/migrations/0022_rate_limit_counters.sql
+new file mode 100644
+index 0000000..e1809ee
+--- /dev/null
++++ b/pivot-site/migrations/0022_rate_limit_counters.sql
+@@ -0,0 +1,13 @@
++-- 0022: atomic rate-limit counters in D1.
++-- The PR #48 contact IP limiter counted in CONFIG KV with a
++-- read/increment/write sequence (and the write deferred to
++-- waitUntil): concurrent requests could read the same count and
++-- all pass — the cap was advisory under parallelism. A single
++-- INSERT ... ON CONFLICT ... RETURNING statement in D1 is atomic,
++-- so the counter is exact under concurrency. Fixed 5-minute
++-- window per key, matching the KV version's TTL semantics.
++CREATE TABLE IF NOT EXISTS rate_limit_counters (
++  key TEXT PRIMARY KEY,
++  window_start INTEGER NOT NULL,
++  count INTEGER NOT NULL
++);
+diff --git a/pivot-site/migrations/0023_credit_basis.sql b/pivot-site/migrations/0023_credit_basis.sql
+new file mode 100644
+index 0000000..8a3bc9f
+--- /dev/null
++++ b/pivot-site/migrations/0023_credit_basis.sql
+@@ -0,0 +1,23 @@
++-- 0023: credit basis for the session credit (fix phase, GPT finding b).
++--
++-- paid_amount_cents (0016) records what a lead VERIFIABLY paid, but it
++-- never moved when money moved back out: a partial refund left it whole
++-- (the credit over-credited), a full refund or a lost dispute left it
++-- set (a stale credit the milestone handler would still apply), and an
++-- open dispute left it fully creditable while Stripe held the funds.
++--
++-- The refund and dispute handlers now maintain the basis on the lead:
++--   refunded_amount_cents — cumulative amount returned against the
++--     lead's CURRENT payment (refunds, plus the amount of any dispute
++--     closed lost). Maintained by SET from the charge's cumulative
++--     amount_refunded, so webhook redeliveries converge instead of
++--     double-subtracting.
++--   dispute_open — 1 while a dispute is open against the current
++--     payment. While set, resolveSessionCreditCents suspends the
++--     credit (ambiguous) until the dispute closes: won restores it,
++--     lost folds the amount into refunded_amount_cents.
++-- A new payment (updateLeadPaidState) resets both for the new basis.
++-- The resolver credits paid_amount_cents - refunded_amount_cents —
++-- only money actually retained.
++ALTER TABLE leads ADD COLUMN refunded_amount_cents INTEGER NOT NULL DEFAULT 0;
++ALTER TABLE leads ADD COLUMN dispute_open INTEGER NOT NULL DEFAULT 0;
+diff --git a/pivot-site/migrations/0024_backfill_credit_basis.sql b/pivot-site/migrations/0024_backfill_credit_basis.sql
+new file mode 100644
+index 0000000..f227917
+--- /dev/null
++++ b/pivot-site/migrations/0024_backfill_credit_basis.sql
+@@ -0,0 +1,29 @@
++-- 0024: backfill the 0023 credit basis for rows that predate it.
++--
++-- Migration 0023 added refunded_amount_cents / dispute_open with
++-- DEFAULT 0 and no backfill. A lead whose refund or dispute landed
++-- BEFORE 0023 therefore carries its outcome only in payment status:
++-- status 'refunded' with refunded_amount_cents = 0 would read as
++-- fully retained, and resolveSessionCreditCents would credit money
++-- that already went back out. Reconcile from the rows' own recorded
++-- states — the same states the pre-0023 handlers maintained:
++--   status 'refunded' → the payment was returned in full (the only
++--     transition that ever set it pre-0023 was a full refund, or a
++--     dispute closed lost, which likewise returns the whole charge):
++--     refunded_amount_cents = paid_amount_cents.
++--   status 'disputed' → a dispute is open against the payment:
++--     dispute_open = 1.
++-- Both statements are no-ops on rows the post-0023 handlers already
++-- maintain (a post-0023 full refund already has the basis set; the
++-- MAX/flag forms keep them idempotent if this file ever re-runs).
++-- Production census at filing (fix-phase record, verified): zero
++-- paid session leads exist (projects = 0, no customer session
++-- payments ever), so this backfill touches 0 production rows today;
++-- it exists so the basis is correct for any row created between the
++-- original handlers and the flip, on any environment.
++UPDATE leads
++SET refunded_amount_cents = MAX(COALESCE(refunded_amount_cents, 0), COALESCE(paid_amount_cents, 0))
++WHERE status = 'refunded';
++UPDATE leads
++SET dispute_open = 1
++WHERE status = 'disputed';
+diff --git a/pivot-site/public/index.html b/pivot-site/public/index.html
+index 7c2a9a7..09793bf 100644
+--- a/pivot-site/public/index.html
++++ b/pivot-site/public/index.html
+@@ -388,6 +388,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+                 <input class="fq-input" id="fq-biz" type="text" placeholder="e.g. Delgado's Kitchen">
+                 <label class="fq-label" for="fq-email">Email — where the audit goes</label>
+                 <input class="fq-input" id="fq-email" type="email" autocomplete="email" placeholder="you@yourbusiness.com">
++                <div id="fq-turnstile" style="margin-top:14px"></div>
+                 <button class="fq-send" id="fq-send-btn">Send my answers — get the free audit</button>
+                 <p class="fq-note" id="fq-send-status" role="status" style="display:none"></p>
+                 <p class="fq-fine">Your answers go straight to Sofrito Studio when you press send — no email app opens. We reply by email — that's the only channel we use.</p>
+@@ -1164,6 +1165,22 @@ var QUESTIONS = [
+ ];
+ var idx=0, picks=[];
+ var $=function(id){return document.getElementById(id);};
++// Turnstile for the /api/contact send (fix phase, 2026-12-16): same
++// site key and compact-widget pattern as the application form above.
++// Rendered lazily when the result screen shows — the widget container
++// is display:none until then, and a challenge rendered hidden may
++// never solve. The token is single-use: a failed send resets the
++// widget so the retry carries a fresh one.
++var fqTurnstileToken=null, fqWidgetId;
++function renderFqTurnstile(){
++  if(fqWidgetId!==undefined) return;
++  if(!window.turnstile || !$("fq-turnstile")){ setTimeout(renderFqTurnstile,250); return; }
++  fqWidgetId=turnstile.render("#fq-turnstile",{
++    sitekey:"0x4AAAAAAFAfcfVLJKtjbuO8",
++    size:"compact",
++    callback:function(token){ fqTurnstileToken=token; }
++  });
++}
+ var prog=$("fq-progress");
+ for(var i=0;i<QUESTIONS.length;i++){var s=document.createElement("i");prog.appendChild(s);}
+ function mark(n){var b=prog.children;for(var j=0;j<b.length;j++)b[j].className=j<n?"on":"";}
+@@ -1212,6 +1229,7 @@ $("fq-next-btn").onclick=function(){
+     $("fq-r-score").textContent="Your score: "+total+" of 10";
+     $("fq-r-verdict").textContent=v; $("fq-r-body").textContent=body;
+     show("fq-result");
++    renderFqTurnstile();
+   }
+ };
+ $("fq-send-btn").onclick=function(){
+@@ -1221,10 +1239,12 @@ $("fq-send-btn").onclick=function(){
+   function showStatus(msg,ok){ status.textContent=msg; status.style.display="block"; status.style.color=ok?"#4ade80":"#f87171"; }
+   if(!name){ showStatus("Add your name so we know whose audit this is.",false); return; }
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showStatus("That email doesn't look right \u2014 the audit is sent there, so check it and try again.",false); return; }
++  var token=fqTurnstileToken||(document.querySelector('#fq-turnstile textarea[name="cf-turnstile-response"]')||{}).value;
++  if(!token){ showStatus("Complete the quick verification check above, then press send again.",false); return; }
+   var lines=QUESTIONS.map(function(it,i){var ai=pk[i];return (i+1)+". "+it.q+"\n   -> "+(ai!=null?it.a[ai][0]:"(skipped)");}).join("\n");
+   var message="Free audit request \u2014 Front-Door Check (sofritostudio.com homepage)\nBusiness: "+(biz||"(not given)")+"\nScore: "+total+" of 10\n\nMy Front-Door Check answers:\n"+lines+"\n\nPlease send the free audit to the email I gave.";
+   btn.disabled=true; var original=btn.textContent; btn.textContent="Sending\u2026";
+-  fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,email:email,business_name:biz,message:message,source:"front-door-check"})})
++  fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,email:email,business_name:biz,message:message,source:"front-door-check",turnstile_token:token})})
+   .then(function(res){ return res.json().catch(function(){return {};}).then(function(data){ return {ok:res.ok,data:data}; }); })
+   .then(function(r){
+     if(!r.ok){ throw new Error(r.data && r.data.error ? r.data.error : "send failed"); }
+@@ -1238,6 +1258,11 @@ $("fq-send-btn").onclick=function(){
+   })
+   .catch(function(err){
+     btn.disabled=false; btn.textContent=original;
++    // The token was consumed by the attempt — reset the widget so a
++    // retry verifies fresh instead of resending a spent token. (Null
++    // first: the reset's re-solve callback sets the replacement.)
++    fqTurnstileToken=null;
++    if(window.turnstile && fqWidgetId!==undefined){ try{ turnstile.reset(fqWidgetId); }catch(e){} }
+     showStatus("That didn't go through"+(err && err.message && err.message!=="send failed" ? ": "+err.message : "")+". Try again, or email hello@sofritostudio.com directly.",false);
+   });
+ };
+diff --git a/pivot-site/public/quiz.html b/pivot-site/public/quiz.html
+index b1ee15c..b880b28 100644
+--- a/pivot-site/public/quiz.html
++++ b/pivot-site/public/quiz.html
+@@ -6,6 +6,7 @@
+ <title>The Front-Door Check — Sofrito Studio</title>
+ <meta name="description" content="Five quick questions that show whether your website and profiles are sending customers to you — or to the place down the street. Free audit from Sofrito Studio.">
+ <script src="/js/instrument.js"></script>
++<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+ <style>
+   :root{
+     --green:#2E5B34; --green-deep:#1E3D23; --achiote:#E4572E; --cream:#FBF3E4; --paper:#FFFDF7;
+@@ -102,6 +103,7 @@
+           <input class="fi" id="f-biz" type="text" placeholder="e.g. Delgado's Kitchen">
+           <label class="fl" for="f-email">Email — where the audit goes</label>
+           <input class="fi" id="f-email" required type="email" autocomplete="email" placeholder="you@yourbusiness.com">
++          <div id="quiz-turnstile" style="margin-top:14px"></div>
+           <button class="send" id="btn-send" type="submit">Send my answers — get the free audit</button>
+         </form>
+         <p class="fineprint" id="send-status" role="status" aria-live="polite"></p>
+@@ -182,10 +184,28 @@ $("btn-next").onclick = function(){
+     $("r-verdict").textContent = v;
+     $("r-body").textContent = body;
+     show("scr-result");
++    renderQuizTurnstile();
+     trackQuiz("quiz_completed");
+   }
+ };
+ var submitKey;
++// Turnstile for the /api/contact send (fix phase, 2026-12-16): same
++// site key and compact-widget pattern as the homepage forms. Rendered
++// lazily when the result screen shows — the form is display:none
++// until then, and a challenge rendered hidden may never solve. The
++// token is single-use; a retry after a lost receipt needs none (the
++// server returns the stored receipt for the same submit_key), and a
++// failed attempt resets the widget so the next try verifies fresh.
++var quizTurnstileToken = null, quizWidgetId;
++function renderQuizTurnstile() {
++  if (quizWidgetId !== undefined) return;
++  if (!window.turnstile || !$("quiz-turnstile")) { setTimeout(renderQuizTurnstile, 250); return; }
++  quizWidgetId = window.turnstile.render("#quiz-turnstile", {
++    sitekey: "0x4AAAAAAFAfcfVLJKtjbuO8",
++    size: "compact",
++    callback: function(token) { quizTurnstileToken = token; }
++  });
++}
+ $("quiz-request").onsubmit = async function(event) {
+   event.preventDefault();
+   var button = $("btn-send");
+@@ -212,7 +232,8 @@ $("quiz-request").onsubmit = async function(event) {
+       body: JSON.stringify({
+         name: name, email: email, business_name: $("f-biz").value.trim(),
+         message: "Front-Door Check audit request\nScore: " + total + " of 10\n\n" + answers.join("\n"),
+-        source: "front-door-check-standalone", submit_key: submitKey, test_mode: testMode
++        source: "front-door-check-standalone", submit_key: submitKey, test_mode: testMode,
++        turnstile_token: quizTurnstileToken
+       })
+     });
+     var receipt = await response.json();
+@@ -223,6 +244,12 @@ $("quiz-request").onsubmit = async function(event) {
+   } catch {
+     fields.forEach(function(field) { field.readOnly = false; });
+     button.disabled = false;
++    // The token was consumed by the attempt (or never issued) — reset
++    // the widget so the retry verifies fresh instead of resending a
++    // spent token. A retry of an accepted request needs no token at
++    // all: the same submit_key returns the stored receipt.
++    quizTurnstileToken = null;
++    if (window.turnstile && quizWidgetId !== undefined) { try { window.turnstile.reset(quizWidgetId); } catch (e) {} }
+     status.textContent = "We couldn’t confirm your request. Your answers are here. Try again, or email hello@sofritostudio.com.";
+     return;
+   }
+diff --git a/pivot-site/scripts/test-runtime.js b/pivot-site/scripts/test-runtime.js
+index fcd6172..66727f4 100644
+--- a/pivot-site/scripts/test-runtime.js
++++ b/pivot-site/scripts/test-runtime.js
+@@ -11,7 +11,7 @@ const { handleStripeWebhook, createAndSendStripeInvoice, handleInvoiceTrigger }
+ const { handleCalendlyWebhook } = await import('../src/lib/booking.js');
+ const { handleUnbilledFinalSweep } = await import('../src/lib/automations.js');
+ const { persistPaymentEmails, dispatchEmailOutbox } = await import('../src/lib/outbox.js');
+-const { processEmailMessage, tiktokTrack, updateLeadPaidState } = await import('../src/lib/email.js');
++const { processEmailMessage, tiktokTrack, updateLeadPaidState, resolveSessionCreditCents } = await import('../src/lib/email.js');
+ // post-scheduler is a PC-side sibling project (../../post-scheduler), NOT part
+ // of this repo. Load it guarded: where the folder exists (the studio PC) the
+ // full suite runs unchanged; where it is absent (a clean CI checkout) the two
+@@ -50,9 +50,20 @@ function environment() {
+     EMAIL_QUEUE: { send: async job => queued.push(job) }, SITE_URL: 'https://example.test',
+     WEBHOOK_QUEUE: { send: async () => {} },
+     RESEND_API_KEY: 'synthetic', RESEND_FROM: 'test@example.test', NOTIFICATION_EMAIL: 'owner@example.test',
++    TURNSTILE_SECRET_KEY: 'synthetic',
+     ctx: { waitUntil: promise => tasks.push(promise) },
+   };
+ }
++// Turnstile verification runs against a mocked siteverify endpoint:
++// success with the harness hostname (SITE_URL is example.test). Any
++// other fetch in a test that installs this mock is a bug — the
++// assertion on the URL makes it loud.
++function mockSiteverify(t) {
++  t.mock.method(globalThis, 'fetch', async url => {
++    assert.equal(String(url), 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
++    return Response.json({ success: true, hostname: 'example.test' });
++  });
++}
+ async function signed(body, type = 'stripe') {
+   const ts = String(Math.floor(Date.now() / 1000)); const raw = JSON.stringify(body);
+   const sig = await hmacSha256('synthetic', `${ts}.${raw}`);
+@@ -345,9 +356,11 @@ function postContact(env, body) {
+ const quizRequest = {
+   source: 'front-door-check-standalone', submit_key: '86b79048-03b1-4844-8457-07f757547944',
+   name: 'Fixture', email: 'fixture@example.test', business_name: 'Test Kitchen', message: 'Five synthetic answers',
++  turnstile_token: 'synthetic-token',
+ };
+ 
+-test('concurrent quiz submissions persist one lead and publish one confirmation and CRM event', async () => {
++test('concurrent quiz submissions persist one lead and publish one confirmation and CRM event', async t => {
++  mockSiteverify(t);
+   const env = environment();
+   const hooks = [];
+   env.WEBHOOK_QUEUE.send = async job => hooks.push(job);
+@@ -376,12 +389,13 @@ test('concurrent quiz submissions persist one lead and publish one confirmation
+   assert.equal((await postContact(env, { ...quizRequest, submit_key: crypto.randomUUID() })).status, 429);
+ });
+ 
+-test('contact submissions notify the owner; test-mode quiz leads stay silent', async () => {
++test('contact submissions notify the owner; test-mode quiz leads stay silent', async t => {
++  mockSiteverify(t);
+   const env = environment();
+   env.NOTIFICATION_EMAIL = 'owner@example.test';
+   const res = await postContact(env, {
+     name: 'Fixture Contact', email: 'contact@example.test', business_name: 'Fixture Kitchen',
+-    message: 'A perfectly ordinary enquiry about a website.',
++    message: 'A perfectly ordinary enquiry about a website.', turnstile_token: 'synthetic-token',
+   });
+   assert.equal(res.status, 201);
+   const { id } = await res.json();
+@@ -399,15 +413,90 @@ test('contact submissions notify the owner; test-mode quiz leads stay silent', a
+   assert.equal(env.queued.length, queuedBefore);
+ });
+ 
+-test('contact intake preserves legacy callers and rejects unkeyed standalone submissions', async () => {
++test('contact intake requires Turnstile for new submissions and rejects unkeyed standalone submissions', async t => {
++  mockSiteverify(t);
+   const env = environment();
+   assert.equal((await postContact(env, { ...quizRequest, submit_key: undefined })).status, 422);
++  // The pre-Turnstile contract let a tokenless 'front-door-check' post
++  // through (the old pinned legacy-caller test). That contract is
++  // retired deliberately — the homepage form now carries a widget,
++  // and a tokenless post is indistinguishable from the amplification
++  // traffic the gate exists to stop. A token-carrying post on the
++  // legacy source still lands exactly as before.
++  const tokenless = await postContact(env, { ...quizRequest, source: 'front-door-check', submit_key: undefined, turnstile_token: undefined });
++  assert.equal(tokenless.status, 422);
+   const legacy = await postContact(env, { ...quizRequest, source: 'front-door-check', submit_key: undefined });
+   assert.equal(legacy.status, 201);
+   assert.equal(env.DB.raw.prepare('SELECT source FROM leads').get().source, 'front-door-check');
+   await Promise.all(env.tasks);
+ });
+ 
++test('intake notifications persist to the outbox and recover when a queue send fails', async t => {
++  mockSiteverify(t);
++  const env = environment();
++  let failNotify = true;
++  env.EMAIL_QUEUE.send = async job => {
++    if (failNotify && job.template === 'new-lead-notify.html') throw new Error('synthetic queue outage');
++    env.queued.push(job);
++  };
++  const res = await postContact(env, {
++    name: 'Outbox Fixture', email: 'outbox@example.test', business_name: 'Outbox Kitchen',
++    message: 'A synthetic enquiry that exercises durable intake delivery.', turnstile_token: 'synthetic-token',
++  });
++  assert.equal(res.status, 201);
++  await Promise.all(env.tasks);
++  // The confirmation dispatched; the owner notification's queue send
++  // failed, so its outbox row stays pending for the sweep instead of
++  // the job dying in the queue tier.
++  assert.equal(env.queued.filter(j => j.template === 'form-confirm.html').length, 1);
++  assert.equal(env.queued.filter(j => j.template === 'new-lead-notify.html').length, 0);
++  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM email_outbox WHERE dispatched_at IS NULL').get().n, 1);
++  failNotify = false;
++  await dispatchEmailOutbox(env);
++  assert.equal(env.queued.filter(j => j.template === 'new-lead-notify.html').length, 1);
++  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM email_outbox WHERE dispatched_at IS NULL').get().n, 0);
++});
++
++function postFounding(env, body) {
++  const request = new Request('https://example.test/api/founding-application', {
++    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
++  });
++  return worker.fetch(request, env, env.ctx);
++}
++
++test('founding application mails through the outbox and a reapplication preserves stored notes', async t => {
++  mockSiteverify(t);
++  const env = environment();
++  const application = {
++    name: 'Fixture Founder', email: 'founder@example.test', phone: '', business_name: 'Fixture Kitchen',
++    business_type: '', showcase_link: 'https://fixture.example.test', fit_reason: 'Synthetic fit',
++    message: 'First note', turnstile_token: 'synthetic-token',
++  };
++  const first = await postFounding(env, application);
++  assert.equal(first.status, 201);
++  const { id } = await first.json();
++  await Promise.all(env.tasks);
++  assert.equal(env.queued.filter(j => j.template === 'founding-application-notify.html').length, 1);
++  assert.equal(env.queued.filter(j => j.template === 'founding-application-ack.html').length, 1);
++  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM email_outbox').get().n, 2);
++  const notesBefore = env.DB.raw.prepare('SELECT notes FROM leads WHERE id = ?').get(id).notes;
++  assert.match(notesBefore, /Showcase: https:\/\/fixture\.example\.test/);
++  // The founder records CRM notes on the application.
++  env.DB.raw.prepare('UPDATE leads SET notes = ? WHERE id = ?').run('Founder note: called, warm intro.', id);
++  const again = await postFounding(env, { ...application, showcase_link: 'https://new.example.test', message: 'Second note' });
++  assert.equal(again.status, 200);
++  assert.equal((await again.json()).duplicate, true);
++  const notesAfter = env.DB.raw.prepare('SELECT notes FROM leads WHERE id = ?').get(id).notes;
++  assert.match(notesAfter, /Founder note: called, warm intro\./);
++  assert.match(notesAfter, /--- Reapplication \d{4}-\d{2}-\d{2} ---/);
++  assert.match(notesAfter, /Showcase: https:\/\/new\.example\.test/);
++  assert.match(notesAfter, /Anything else: Second note/);
++  // A reapplication sends no new mail.
++  await Promise.all(env.tasks);
++  assert.equal(env.queued.filter(j => j.template === 'founding-application-notify.html').length, 1);
++  assert.equal(env.queued.filter(j => j.template === 'founding-application-ack.html').length, 1);
++});
++
+ function quizPage(fetch, search = '?test=1') {
+   const html = readFileSync(new URL('../public/quiz.html', import.meta.url), 'utf8');
+   const nodes = new Map();
+@@ -420,10 +509,22 @@ function quizPage(fetch, search = '?test=1') {
+     head: { appendChild() { throw new Error('Unexpected production collector'); } },
+   };
+   const window = { location: { search, hostname: 'qa.invalid' } };
++  // Synthetic Turnstile: render "solves" immediately and reset
++  // re-solves, mirroring a managed widget. The worker side verifies
++  // the token against the mocked siteverify endpoint.
++  let tsCallback = null;
++  window.turnstile = {
++    render: (selector, opts) => { tsCallback = opts.callback; tsCallback('synthetic-token'); return 0; },
++    reset: () => { if (tsCallback) tsCallback('synthetic-token'); },
++    getResponse: () => 'synthetic-token',
++  };
+   const context = { window, location: window.location, document, URLSearchParams, crypto, fetch };
+   runInNewContext(readFileSync(new URL('../public/js/instrument.js', import.meta.url), 'utf8'), context);
+   const inline = [...html.matchAll(/<script>([\s\S]+?)<\/script>/g)].map(m => m[1]).find(s => s.includes('var QUESTIONS'));
+   runInNewContext(inline, context);
++  // The helper fills the result form directly, so fire the lazy widget
++  // render the result screen would have triggered.
++  context.renderQuizTurnstile();
+   nodes.get('f-name').value = quizRequest.name;
+   nodes.get('f-biz').value = quizRequest.business_name;
+   nodes.get('f-email').value = quizRequest.email;
+@@ -432,7 +533,8 @@ function quizPage(fetch, search = '?test=1') {
+   return { nodes, window, submit: () => nodes.get('quiz-request').onsubmit({ preventDefault() {} }) };
+ }
+ 
+-test('quiz retains answers across storage failure and lost receipt, confirming only one persisted lead', async () => {
++test('quiz retains answers across storage failure and lost receipt, confirming only one persisted lead', async t => {
++  mockSiteverify(t);
+   const env = environment();
+   let tries = 0;
+   const keys = new Set();
+@@ -540,3 +642,364 @@ test('email tracking pairs the log id; the stale-queued sweep surfaces stuck row
+   assert.equal(logRow.error, 'stuck_queued');
+   assert.equal(env.DB.raw.prepare('SELECT status FROM emails_sent WHERE id = ?').get(tracked.emails_sent_id).status, 'queued');
+ });
++
++// ------------------------------------------------------------
++// GPT acceptance finding (a): the D1 contact counter's failure
++// posture is graceful degradation BY DESIGN — the KV cap still
++// applies, submissions are never blocked by a counter outage,
++// and the degradation is logged. Forced here by making the
++// counter statement throw (the unmigrated-environment shape).
++// ------------------------------------------------------------
++test('contact IP limiter degrades to the KV counter when the D1 counter fails', async t => {
++  mockSiteverify(t);
++  const env = environment();
++  const kv = new Map();
++  env.CONFIG = {
++    get: async key => (kv.has(key) ? kv.get(key) : null),
++    put: async (key, value) => { kv.set(key, String(value)); },
++  };
++  const realPrepare = env.DB.prepare;
++  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
++    if (String(sql).includes('rate_limit_counters')) throw new Error('no such table: rate_limit_counters');
++    return realPrepare(sql, ...rest);
++  } };
++  const errors = [];
++  const realError = console.error;
++  console.error = (...args) => { errors.push(args.join(' ')); };
++  const body = i => ({
++    name: `Fallback ${i}`, email: `fallback-${i}@example.test`, business_name: 'Fallback Kitchen',
++    message: 'A synthetic enquiry exercising the degraded limiter.', turnstile_token: 'synthetic-token',
++  });
++  try {
++    for (let i = 0; i < 10; i++) {
++      const res = await postContact(env, body(i));
++      assert.equal(res.status, 201, `submission ${i + 1} must succeed via the KV fallback`);
++      await Promise.all(env.tasks.splice(0));
++    }
++    const blocked = await postContact(env, body(10));
++    assert.equal(blocked.status, 429, 'the fallback KV cap must still block the 11th submission');
++    assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM leads').get().n, 10);
++    assert.ok(errors.some(line => line.includes('KV fallback')), 'the degradation must be logged loudly');
++  } finally {
++    console.error = realError;
++  }
++  // The outage left no bad state: with the counter store restored the
++  // endpoint counts in D1 again from a fresh window.
++  env.DB = { ...env.DB, prepare: realPrepare };
++  const res = await postContact(env, {
++    name: 'Recovered', email: 'recovered@example.test', business_name: 'Fallback Kitchen',
++    message: 'A synthetic enquiry after the counter recovered.', turnstile_token: 'synthetic-token',
++  });
++  assert.equal(res.status, 201);
++  assert.equal(env.DB.raw.prepare('SELECT count FROM rate_limit_counters').get().count, 1);
++});
++
++// ------------------------------------------------------------
++// GPT acceptance finding (b): the session credit must track the
++// money actually RETAINED. paid_amount_cents alone goes stale the
++// moment a refund or dispute moves funds back out (migration
++// 0023 basis, maintained by the refund/dispute handlers).
++// ------------------------------------------------------------
++async function creditFixture() {
++  const env = environment();
++  const paidAt = Math.floor(Date.now() / 1000);
++  env.DB.raw.exec("INSERT INTO leads(id,created_at,name,email,status) VALUES('buyer','2020','Buyer','buyer@example.test','new')");
++  env.DB.raw.exec("INSERT INTO projects(id,name,package_name,price_cents,status,lead_id) VALUES('proj','Proj','sprint',99700,'active','buyer')");
++  await updateLeadPaidState(env, 'buyer', paidAt, 40000, 'pi_credit');
++  return env;
++}
++async function triggerFinal(env) {
++  const req = new Request('https://example.test/api/invoice-trigger', {
++    method: 'POST', body: JSON.stringify({ project_id: 'proj', milestone: 'final' }),
++  });
++  const res = await handleInvoiceTrigger(req, env, env.ctx);
++  await Promise.all(env.tasks.splice(0));
++  return res;
++}
++function finalInvoiceCents(env) {
++  return env.DB.raw.prepare("SELECT amount_cents FROM invoices WHERE project_id='proj' AND milestone='final'").get().amount_cents;
++}
++const refundEvent = (id, amountRefunded, refundId, refundAmount) => ({
++  id, created: Math.floor(Date.now() / 1000), type: 'charge.refunded', livemode: true,
++  data: { object: {
++    id: 'ch_credit', payment_intent: 'pi_credit', amount: 40000, amount_refunded: amountRefunded,
++    currency: 'usd', refunds: { data: [{ id: refundId, amount: refundAmount }] },
++  } },
++});
++const disputeEvent = (id, type, status) => ({
++  id, created: Math.floor(Date.now() / 1000), type, livemode: true,
++  data: { object: {
++    id: 'dp_credit', charge: { id: 'ch_credit', payment_intent: 'pi_credit' },
++    amount: 40000, currency: 'usd', status, reason: 'general',
++  } },
++});
++const webhookEnv = env => ({ ...env, STRIPE_WEBHOOK_SECRET: 'synthetic' });
++
++test('credit basis: a fully refunded session payment yields no credit', async () => {
++  const env = await creditFixture();
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
++  const res = await handleStripeWebhook(await signed(refundEvent('evt_rf_full', 40000, 're_full', 40000)), webhookEnv(env), env.ctx);
++  assert.equal(res.status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'refunded');
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: false });
++  const trigger = await triggerFinal(env);
++  assert.equal(trigger.status, 201, 'a refunded credit must not block the final invoice — the full price is simply due');
++  assert.equal(finalInvoiceCents(env), 99700);
++});
++
++test('credit basis: a partial refund reduces the credit to the retained amount', async () => {
++  const env = await creditFixture();
++  const first = refundEvent('evt_rf_part1', 10000, 're_part1', 10000);
++  assert.equal((await handleStripeWebhook(await signed(first), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'paid');
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 30000, ambiguous: false });
++  // Redelivery of the same event must not subtract twice: the basis is
++  // SET from the charge's cumulative amount_refunded.
++  assert.equal((await handleStripeWebhook(await signed(first), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 30000, ambiguous: false });
++  // A second partial refund moves the cumulative figure, not the delta.
++  assert.equal((await handleStripeWebhook(await signed(refundEvent('evt_rf_part2', 25000, 're_part2', 15000)), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 15000, ambiguous: false });
++  const trigger = await triggerFinal(env);
++  assert.equal(trigger.status, 201);
++  assert.equal(finalInvoiceCents(env), 99700 - 15000);
++});
++
++test('credit basis: an open dispute suspends the credit; closing won restores it', async () => {
++  const env = await creditFixture();
++  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_open', 'charge.dispute.created', 'needs_response')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'disputed');
++  const suspended = await resolveSessionCreditCents(env, 'buyer', true);
++  assert.equal(suspended.cents, 0);
++  assert.equal(suspended.ambiguous, true, 'an open dispute must take the ambiguous path — defer to founder reconciliation');
++  assert.equal((await triggerFinal(env)).status, 409, 'the billing consumer must refuse while the funds are disputed');
++  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_won', 'charge.dispute.closed', 'won')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'paid');
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
++  const trigger = await triggerFinal(env);
++  assert.equal(trigger.status, 201);
++  assert.equal(finalInvoiceCents(env), 59700);
++});
++
++test('credit basis: a dispute closed lost voids the credit like a refund', async () => {
++  const env = await creditFixture();
++  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_open2', 'charge.dispute.created', 'needs_response')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_lost', 'charge.dispute.closed', 'lost')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'refunded');
++  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 0);
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: false });
++  const trigger = await triggerFinal(env);
++  assert.equal(trigger.status, 201);
++  assert.equal(finalInvoiceCents(env), 99700);
++});
++
++// ------------------------------------------------------------
++// GPT residual findings (2026-12-17 06:17 HST review of the
++// (a)+(b) build). Evidence classes per GPT's own filing: items
++// 1, 2 and 4 were BEHAVIORALLY REPRODUCED by GPT in isolated
++// SQLite; items 3 and 5 are SOURCE-EVIDENCED ONLY (read from the
++// code, not reproduced). The tests below pin the fixed behavior
++// for all five regardless of the class of the original finding.
++// ------------------------------------------------------------
++
++// Item 1 (REPRODUCED): the refund basis SET was not monotonic —
++// an older refund event carrying a smaller cumulative
++// amount_refunded, delivered after a newer one, reduced the
++// recorded basis and inflated the retained credit.
++test('credit basis: an out-of-order older refund event cannot reduce the recorded basis', async () => {
++  const env = await creditFixture();
++  // The newer cumulative state lands first: 25000 of 40000 refunded.
++  assert.equal((await handleStripeWebhook(await signed(refundEvent('evt_rf_ooo_new', 25000, 're_ooo2', 15000)), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT refunded_amount_cents FROM leads WHERE id='buyer'").get().refunded_amount_cents, 25000);
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 15000, ambiguous: false });
++  // A stale redelivery of the earlier state (cumulative 10000) must
++  // not rewind the basis: the recorded value is monotonic.
++  assert.equal((await handleStripeWebhook(await signed(refundEvent('evt_rf_ooo_old', 10000, 're_ooo1', 10000)), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT refunded_amount_cents FROM leads WHERE id='buyer'").get().refunded_amount_cents, 25000);
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 15000, ambiguous: false });
++  const trigger = await triggerFinal(env);
++  assert.equal(trigger.status, 201);
++  assert.equal(finalInvoiceCents(env), 99700 - 15000);
++});
++
++// Item 2 (REPRODUCED): migration 0023 zero-initialized the new
++// basis columns with no backfill, so a row refunded BEFORE 0023
++// read as fully retained. Migration 0024 reconciles from the
++// rows' own recorded states. The harness builds its DB from the
++// full migration chain (0024 included, a no-op on empty tables),
++// so this test seeds pre-0023-shaped rows and re-applies the
++// 0024 statements exactly as a production flip would.
++test('credit basis: migration 0024 backfills pre-0023 refunded and disputed rows', async () => {
++  const env = environment();
++  env.DB.raw.exec("INSERT INTO leads(id,created_at,name,email,status,paid_at,paid_amount_cents,refunded_amount_cents,dispute_open) VALUES('old-refunded','2020','Old','old@example.test','refunded',1,40000,0,0)");
++  env.DB.raw.exec("INSERT INTO leads(id,created_at,name,email,status,paid_at,paid_amount_cents,refunded_amount_cents,dispute_open) VALUES('old-disputed','2020','Old D','oldd@example.test','disputed',1,40000,0,0)");
++  // Before the backfill, the refunded row reads as fully retained —
++  // the zero-initialization defect.
++  assert.deepEqual(await resolveSessionCreditCents(env, 'old-refunded', true), { cents: 40000, ambiguous: false });
++  const backfill = readFileSync(new URL('../migrations/0024_backfill_credit_basis.sql', import.meta.url), 'utf8');
++  env.DB.raw.exec(backfill);
++  // After: the refunded row's basis is reconciled (no credit), and
++  // the disputed row's open dispute suspends its credit.
++  assert.deepEqual(await resolveSessionCreditCents(env, 'old-refunded', true), { cents: 0, ambiguous: false });
++  const disputed = await resolveSessionCreditCents(env, 'old-disputed', true);
++  assert.equal(disputed.cents, 0);
++  assert.equal(disputed.ambiguous, true);
++  assert.equal(disputed.suspended, true);
++  // Idempotent: a second application changes nothing.
++  env.DB.raw.exec(backfill);
++  assert.deepEqual(await resolveSessionCreditCents(env, 'old-refunded', true), { cents: 0, ambiguous: false });
++});
++
++// Item 3 (SOURCE-EVIDENCED ONLY): the credit-basis read's broad
++// catch returned the paid amount with refunded=0 / disputeOpen=
++// false on ANY error, so a post-migration read failure silently
++// authorized full credit. Only the genuine pre-schema error
++// ('no such column') may take the legacy fallback now.
++test('credit basis: a non-schema basis read failure is ambiguous and authorizes no credit', async () => {
++  const env = await creditFixture();
++  const realPrepare = env.DB.prepare;
++  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
++    if (String(sql).includes('refunded_amount_cents')) throw new Error('synthetic D1 failure');
++    return realPrepare(sql, ...rest);
++  } };
++  const errors = [];
++  const realError = console.error;
++  console.error = (...args) => { errors.push(args.join(' ')); };
++  try {
++    const resolved = await resolveSessionCreditCents(env, 'buyer', true);
++    assert.equal(resolved.cents, 0, 'a failed basis read must not authorize any credit');
++    assert.equal(resolved.ambiguous, true, 'a failed basis read must take the ambiguous path');
++    assert.ok(errors.some(line => line.includes('credit basis read failed')), 'the failure must be logged');
++    assert.equal((await triggerFinal(env)).status, 409, 'the billing consumer must refuse on a failed basis read');
++  } finally {
++    console.error = realError;
++  }
++});
++
++test('credit basis: the pre-schema (no such column) read still takes the legacy fallback', async () => {
++  const env = await creditFixture();
++  const realPrepare = env.DB.prepare;
++  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
++    if (String(sql).includes('refunded_amount_cents')) throw new Error('no such column: refunded_amount_cents');
++    return realPrepare(sql, ...rest);
++  } };
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
++});
++
++// Item 4 (REPRODUCED): the dispute handler resolved the lead by
++// payment intent but wrote dispute_open by lead id alone, so an
++// old purchase's dispute could set the flag on a repurchased
++// lead's new basis. The basis writes now bind the payment intent
++// in their WHERE clauses.
++const disputeEventFor = (id, type, status, paymentIntent, chargeId) => ({
++  id, created: Math.floor(Date.now() / 1000), type, livemode: true,
++  data: { object: {
++    id: `dp_${paymentIntent}`, charge: { id: chargeId, payment_intent: paymentIntent },
++    amount: 40000, currency: 'usd', status, reason: 'general',
++  } },
++});
++
++test('credit basis: a dispute against a previous payment cannot touch the repurchased basis', async () => {
++  const env = await creditFixture();
++  // Repurchase: the lead pays again under a new payment intent.
++  // updateLeadPaidState resets the basis for the new payment.
++  await updateLeadPaidState(env, 'buyer', Math.floor(Date.now() / 1000) + 60, 40000, 'pi_credit_b');
++  assert.equal(env.DB.raw.prepare("SELECT stripe_payment_intent_id FROM leads WHERE id='buyer'").get().stripe_payment_intent_id, 'pi_credit_b');
++  // A dispute opens against the OLD payment (pi_credit): it resolves
++  // no lead (the lead's current intent is pi_credit_b) and writes
++  // nothing against the new basis.
++  assert.equal((await handleStripeWebhook(await signed(disputeEventFor('evt_dp_oldpi', 'charge.dispute.created', 'needs_response', 'pi_credit', 'ch_credit')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 0);
++  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
++  // A dispute against the CURRENT payment (pi_credit_b) binds and
++  // suspends the credit as designed.
++  assert.equal((await handleStripeWebhook(await signed(disputeEventFor('evt_dp_newpi', 'charge.dispute.created', 'needs_response', 'pi_credit_b', 'ch_credit_b')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 1);
++  const suspended = await resolveSessionCreditCents(env, 'buyer', true);
++  assert.equal(suspended.cents, 0);
++  assert.equal(suspended.ambiguous, true);
++});
++
++test('credit basis: the dispute basis write itself is bound to payment identity (resolve/write race)', async () => {
++  const env = await creditFixture();
++  // Inject the race deterministically: the lead is resolved under
++  // pi_credit, then a repurchase rotates the row's payment intent
++  // BEFORE the handler's dispute_open write executes. The write's
++  // own WHERE clause must make it a no-op — resolution alone would
++  // have set the flag on the new payment's basis.
++  const realPrepare = env.DB.prepare;
++  let rotated = false;
++  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
++    const stmt = realPrepare(sql, ...rest);
++    if (String(sql).includes('SET dispute_open = 1')) {
++      // The harness's bind() returns a fresh statement object, so the
++      // interception has to ride the bound statement's run().
++      return { ...stmt, bind: (...values) => {
++        const bound = stmt.bind(...values);
++        return { ...bound, run: async (...args) => {
++          if (!rotated) {
++            rotated = true;
++            env.DB.raw.exec("UPDATE leads SET stripe_payment_intent_id = 'pi_rotated' WHERE id = 'buyer'");
++          }
++          return bound.run(...args);
++        } };
++      } };
++    }
++    return stmt;
++  } };
++  assert.equal((await handleStripeWebhook(await signed(disputeEventFor('evt_dp_race', 'charge.dispute.created', 'needs_response', 'pi_credit', 'ch_credit')), webhookEnv(env), env.ctx)).status, 200);
++  await Promise.all(env.tasks.splice(0));
++  assert.equal(rotated, true, 'the test must actually inject the rotation before the basis write');
++  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 0,
++    'the basis write must no-op when the payment intent rotated after resolution');
++});
++
++// Item 5 (SOURCE-EVIDENCED ONLY): the forced-failure test for the
++// KV fallback proves a SEQUENTIAL cap only — the fallback's
++// read/increment/deferred-write is non-atomic under concurrency,
++// and the acceptance record now states that bound instead of
++// claiming enforcement. This test pins the read-side hardening:
++// a present-but-unparseable stored value is named as counter
++// corruption in the log (a missing key stays the silent normal
++// case) and the submission still counts from 0.
++test('contact IP limiter KV fallback names an unparseable stored value as counter corruption', async t => {
++  mockSiteverify(t);
++  const env = environment();
++  const kv = new Map([['rl:contact-ip:unknown', 'not-a-count']]);
++  env.CONFIG = {
++    get: async key => (kv.has(key) ? kv.get(key) : null),
++    put: async (key, value) => { kv.set(key, String(value)); },
++  };
++  const realPrepare = env.DB.prepare;
++  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
++    if (String(sql).includes('rate_limit_counters')) throw new Error('no such table: rate_limit_counters');
++    return realPrepare(sql, ...rest);
++  } };
++  const errors = [];
++  const realError = console.error;
++  console.error = (...args) => { errors.push(args.join(' ')); };
++  try {
++    const res = await postContact(env, {
++      name: 'Corrupt Counter', email: 'corrupt@example.test', business_name: 'Fallback Kitchen',
++      message: 'A synthetic enquiry over a corrupted fallback counter.', turnstile_token: 'synthetic-token',
++    });
++    assert.equal(res.status, 201, 'the availability posture holds: corruption must not block a legitimate submission');
++    await Promise.all(env.tasks.splice(0));
++    assert.ok(errors.some(line => line.includes('counter corruption')), 'the unparseable value must be logged as counter corruption');
++    assert.equal(kv.get('rl:contact-ip:unknown'), '1', 'the counter restarts from 0 and stores the fresh count');
++  } finally {
++    console.error = realError;
++  }
++});
+diff --git a/pivot-site/src/lib/automations.js b/pivot-site/src/lib/automations.js
+index 4b556a8..6c8c287 100644
+--- a/pivot-site/src/lib/automations.js
++++ b/pivot-site/src/lib/automations.js
+@@ -6,7 +6,7 @@
+ 
+ import { json, fail, uuid, nowIso, daySince, formatSessionDate, paidAtMs, PACKAGE_FALLBACK, calendlyPrefillUrl, nowEpoch, readWebhookText } from './http.js';
+ import { isoCutoffSql } from './pure.js';
+-import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents } from './email.js';
++import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
+ import { getSessionPriceCents, ensureFreshCheckoutUrl, splitMilestoneAmounts } from './billing.js';
+ import { bookingLead } from './booking.js';
+ 
+@@ -45,20 +45,33 @@ async function handleUnbilledFinalSweep(env) {
+     // collectible final balance is the full $997 sprint price, not $597.
+     // Quoting $597 here would risk under-billing a late session.
+     let creditExpired = false;
+-    const booking = await env.DB.prepare(
+-      `SELECT scheduled_for FROM calendly_bookings
+-       WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+-       ORDER BY scheduled_for ASC LIMIT 1`
+-    )
+-      .bind(row.id)
+-      .first();
+-    const anchor = (booking && booking.scheduled_for) || row.paid_at;
++    // Anchor to the payment time first; latest booking as fallback
++    // (the oldest-booking anchor could expire a newer credit early).
++    let anchor = row.paid_at || null;
++    if (!anchor) {
++      const booking = await env.DB.prepare(
++        `SELECT scheduled_for FROM calendly_bookings
++         WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
++         ORDER BY scheduled_for DESC LIMIT 1`
++      )
++        .bind(row.id)
++        .first();
++      anchor = (booking && booking.scheduled_for) || null;
++    }
+     if (anchor) creditExpired = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000) > 30;
+     const sprintCents = (PACKAGE_FALLBACK.sprint || {}).price_cents || 99700;
+     // P2-3: credit what the client actually paid (falls back to the KV
+     // price for pre-existing paid rows or pre-migration).
+-    const paidCents = await getLeadPaidAmountCents(env, row.id);
+-    const sessionCents = creditExpired ? 0 : (paidCents || Number(await getSessionPriceCents(env)));
++    // These rows are paid leads by construction, so a missing
++    // verified amount is AMBIGUOUS: never quote a balance built on
++    // the current price. Skip the notify (it stays eligible) and
++    // log for founder reconciliation.
++    const credit = await resolveSessionCreditCents(env, row.id, true);
++    if (credit.ambiguous && !creditExpired) {
++      console.error('unbilled-final notify skipped: paid lead without a verified session amount', row.id);
++      continue;
++    }
++    const sessionCents = creditExpired ? 0 : credit.cents;
+     const finalCents = splitMilestoneAmounts(sprintCents, sessionCents).final;
+     const finalBalance = `$${(finalCents / 100).toFixed(0)}`;
+     const creditNote = creditExpired
+@@ -121,7 +134,8 @@ async function handleBookingSafetyNet(env) {
+     }
+     if (days >= 7 && !(await sentAlready(env, 'unbooked-session-notify.html', lead.id))) {
+       // The paid amount, not a hardcoded $400: SESSION_PRICE_CENTS may be overridden.
+-      const paidDollars = `$${(Number(await getSessionPriceCents(env)) / 100).toFixed(0)}`;
++      const paidAmt = await getLeadPaidAmountCents(env, lead.id);
++      const paidDollars = paidAmt ? `$${(paidAmt / 100).toFixed(0)}` : 'a session payment (amount unverified)';
+       await enqueueEmail(env, {
+         kind: 'email',
+         to: env.NOTIFICATION_EMAIL || '',
+diff --git a/pivot-site/src/lib/billing.js b/pivot-site/src/lib/billing.js
+index efbaa2a..d7ea9bf 100644
+--- a/pivot-site/src/lib/billing.js
++++ b/pivot-site/src/lib/billing.js
+@@ -7,7 +7,7 @@
+ import { flattenInvoiceMetadata, extractIndividualRefund, shouldAttemptStripeInvoice, resolvePaymentKey, isoCutoffSql } from './pure.js';
+ import { json, fail, nowIso, nowEpoch, uuid, calendlyPrefillUrl, readJson, badBody, readWebhookText, hmacSha256, safeEqual, PACKAGE_FALLBACK, paidAtMs } from './http.js';
+ import { persistPaymentEmails, dispatchEmailOutbox } from './outbox.js';
+-import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, sentPaymentEmailAlready, updateLeadPaidState, getLeadPaidAmountCents } from './email.js';
++import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, sentPaymentEmailAlready, updateLeadPaidState, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
+ import { recordAttributionForPaidLead } from './affiliates.js';
+ 
+ // SESSION_PRICE_CENTS lives in KV so the price can change without a deploy,
+@@ -372,25 +372,42 @@ async function handleInvoiceTrigger(request, env, ctx) {
+   let daysSinceSession = null;
+   let creditExpired = false;
+   if (milestone === 'final' && project.lead_id) {
+-    const booking = await env.DB.prepare(
+-      `SELECT scheduled_for FROM calendly_bookings
+-       WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+-       ORDER BY scheduled_for ASC LIMIT 1`
+-    ).bind(project.lead_id).first();
+-    const anchor = (booking && booking.scheduled_for) || project.session_paid_at;
++    // Anchor to the credited session's own payment time first; the
++    // booking fallback takes the LATEST non-cancelled booking. (The
++    // previous rule anchored to the OLDEST booking, so a repeat
++    // purchaser's newer session credit could expire early.)
++    let anchor = project.session_paid_at || null;
++    if (!anchor) {
++      const booking = await env.DB.prepare(
++        `SELECT scheduled_for FROM calendly_bookings
++         WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
++         ORDER BY scheduled_for DESC LIMIT 1`
++      ).bind(project.lead_id).first();
++      anchor = (booking && booking.scheduled_for) || null;
++    }
+     if (anchor) {
+       daysSinceSession = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000);
+       creditExpired = daysSinceSession > 30;
+     }
+   }
+   const honorExpired = String(body.honor_expired_credit || '').toLowerCase() === 'true';
+-  // P2-3: credit what the client actually paid, not the current KV price —
+-  // the founder may have changed SESSION_PRICE_CENTS since the payment.
+-  // Falls back to the KV price for pre-existing paid rows (or pre-migration).
++  // Credit ONLY a verified paid Session amount. The KV price is the
++  // price of a NEW session; it is never evidence of what this client
++  // paid. A paid state with no verified amount is AMBIGUOUS (e.g. a
++  // pre-migration row): refuse the final invoice and route to founder
++  // reconciliation rather than assuming the current price was paid.
+   let sessionCreditCents = Number(await getSessionPriceCents(env));
+   if (milestone === 'final' && project.lead_id) {
+-    const paidCents = await getLeadPaidAmountCents(env, project.lead_id);
+-    if (paidCents) sessionCreditCents = paidCents;
++    const credit = await resolveSessionCreditCents(env, project.lead_id, !!project.session_paid_at);
++    if (credit.ambiguous && (!creditExpired || honorExpired)) {
++      // Only refuse when the credit would actually be applied. An
++      // expired credit changes nothing: the full price is due either
++      // way, so no assumption about the amount is needed.
++      return fail(credit.suspended
++        ? 'session payment is under dispute; founder reconciliation is required before the final invoice can be issued'
++        : 'session payment is on record without a verified amount; founder reconciliation is required before the final invoice can be issued', 409);
++    }
++    sessionCreditCents = credit.cents;
+   }
+   const sessionPriceForSplit = (milestone === 'final' && creditExpired && !honorExpired)
+     ? 0
+@@ -628,6 +645,10 @@ async function insertRevenue(env, ctx, row, lead = null) {
+ // the evidence deadline. On close: won → funds return, lead restored to
+ // 'paid' (only if still 'disputed', so an intervening refund wins); lost →
+ // money is gone, treated like a refund.
++// The credit basis (migration 0023) moves with the dispute: opened →
++// dispute_open suspends the session credit while the funds are pulled;
++// won → the flag clears and the credit is restored; lost → the disputed
++// amount folds into refunded_amount_cents, voiding that credit.
+ async function handleDisputeEvent(env, ctx, event) {
+   const dispute = event.data.object || {};
+   const isCreated = event.type === 'charge.dispute.created';
+@@ -635,38 +656,52 @@ async function handleDisputeEvent(env, ctx, event) {
+   const amountCents = Number(dispute.amount || 0);
+   const occurredAt = new Date(event.created * 1000).toISOString();
+ 
+-  // Resolve the payer email: dispute.charge may be an expanded object or an id.
++  // Resolve the lead by PAYMENT IDENTITY, never by email: a dispute
++  // on an old purchase must not mark the customer's current purchase
++  // disputed (the refund handler has always carried this rule; the
++  // dispute handler now follows it too). The charge's payment_intent
++  // matches leads.stripe_payment_intent_id (migration 0018). The
++  // credit-basis writes below carry the same payment-intent
++  // condition in their WHERE clauses, so the binding is atomic —
++  // resolution alone would leave a resolve/write race against a
++  // repurchase rotating the lead's payment intent.
+   let chargeId = '';
+-  let email = '';
++  let paymentIntentId = '';
+   const chargeRef = dispute.charge;
+   if (chargeRef && typeof chargeRef === 'object') {
+     chargeId = String(chargeRef.id || '');
+-    email = String(
+-      chargeRef.receipt_email ||
+-      (chargeRef.billing_details && chargeRef.billing_details.email) ||
+-      ''
+-    ).trim().toLowerCase();
++    paymentIntentId = String(
++      typeof chargeRef.payment_intent === 'string'
++        ? chargeRef.payment_intent
++        : (chargeRef.payment_intent && chargeRef.payment_intent.id) || ''
++    );
+   } else {
+     chargeId = String(chargeRef || '');
+     if (chargeId && env.STRIPE_API_KEY) {
+       try {
+         const ch = await stripeRequest(env, 'GET', `/charges/${chargeId}`);
+-        email = String(
+-          ch.receipt_email ||
+-          (ch.billing_details && ch.billing_details.email) ||
+-          ''
+-        ).trim().toLowerCase();
++        paymentIntentId = String(
++          typeof ch.payment_intent === 'string'
++            ? ch.payment_intent
++            : (ch.payment_intent && ch.payment_intent.id) || ''
++        );
+       } catch (e) {
+         console.error('dispute charge lookup failed', chargeId, e.message);
+       }
+     }
+   }
+ 
+-  const lead = email
++  const lead = paymentIntentId
+     ? await env.DB.prepare(
+-        `SELECT id, name, email FROM leads WHERE email = ? AND status IN ('paid', 'disputed') ORDER BY paid_at DESC LIMIT 1`
+-      ).bind(email).first()
++        `SELECT id, name, email FROM leads WHERE stripe_payment_intent_id = ? LIMIT 1`
++      ).bind(paymentIntentId).first()
+     : null;
++  if (!lead) {
++    // Unmatched dispute: the contra entry is still recorded below
++    // (with no lead attached) and the founder alert fires from it;
++    // no lead's status is touched on an unverified match.
++    console.error('dispute could not be matched to a lead by payment intent', dispute.id || '', paymentIntentId || '(none)');
++  }
+ 
+   if (isCreated) {
+     await insertRevenue(env, ctx, {
+@@ -682,6 +717,12 @@ async function handleDisputeEvent(env, ctx, event) {
+     }, lead);
+     if (lead) {
+       await env.DB.prepare(`UPDATE leads SET status = 'disputed' WHERE id = ? AND status = 'paid'`).bind(lead.id).run();
++      // Basis writes bind payment identity IN THE UPDATE ITSELF (GPT
++      // residual finding): the lead was resolved by payment intent,
++      // but a repurchase can rotate stripe_payment_intent_id between
++      // the resolve and the write — an old dispute's event must not
++      // set or clear the flag on the NEW payment's basis.
++      await env.DB.prepare(`UPDATE leads SET dispute_open = 1 WHERE id = ? AND stripe_payment_intent_id = ?`).bind(lead.id, paymentIntentId).run();
+     }
+   } else if (won) {
+     await insertRevenue(env, ctx, {
+@@ -697,11 +738,24 @@ async function handleDisputeEvent(env, ctx, event) {
+     }, lead);
+     if (lead) {
+       await env.DB.prepare(`UPDATE leads SET status = 'paid' WHERE id = ? AND status = 'disputed'`).bind(lead.id).run();
++      await env.DB.prepare(`UPDATE leads SET dispute_open = 0 WHERE id = ? AND stripe_payment_intent_id = ?`).bind(lead.id, paymentIntentId).run();
+     }
+   } else {
+     // lost (or any other terminal state): money is gone — same as a refund.
+     if (lead) {
+-      await env.DB.prepare(`UPDATE leads SET status = 'refunded' WHERE id = ? AND status IN ('paid', 'disputed')`).bind(lead.id).run();
++      const statusUpdate = await env.DB.prepare(`UPDATE leads SET status = 'refunded' WHERE id = ? AND status IN ('paid', 'disputed')`).bind(lead.id).run();
++      await env.DB.prepare(`UPDATE leads SET dispute_open = 0 WHERE id = ? AND stripe_payment_intent_id = ?`).bind(lead.id, paymentIntentId).run();
++      // Void the disputed amount from the credit basis, capped at what
++      // was paid — but only when the status transition actually landed.
++      // A redelivered close finds the lead already 'refunded' (0
++      // changes) and must not fold the amount a second time. The fold
++      // binds payment identity like the flag writes above.
++      if (statusUpdate.meta && statusUpdate.meta.changes) {
++        await env.DB.prepare(
++          `UPDATE leads SET refunded_amount_cents = MIN(COALESCE(paid_amount_cents, 0), COALESCE(refunded_amount_cents, 0) + ?)
++           WHERE id = ? AND stripe_payment_intent_id = ?`
++        ).bind(amountCents, lead.id, paymentIntentId).run();
++      }
+     }
+   }
+ 
+@@ -718,9 +772,9 @@ async function handleDisputeEvent(env, ctx, event) {
+     kind: 'email',
+     to: env.NOTIFICATION_EMAIL || '',
+     template: 'dispute-notify.html',
+-    subject: `[Dispute ${isCreated ? 'opened' : won ? 'won' : 'lost'}] ${lead?.name || email || chargeId} — $${(amountCents / 100).toFixed(2)}`,
++    subject: `[Dispute ${isCreated ? 'opened' : won ? 'won' : 'lost'}] ${lead?.name || '(unmatched — reconcile in Stripe)'} — $${(amountCents / 100).toFixed(2)}`,
+     data: {
+-      lead: lead || { name: email || '(no matching lead — look up in Stripe)', email: email || '' },
++      lead: lead || { name: '(no matching lead — look up in Stripe)', email: '' },
+       amount: (amountCents / 100).toFixed(2),
+       outcome,
+       reason: dispute.reason || '',
+@@ -1005,34 +1059,50 @@ async function handleStripeWebhook(request, env, ctx) {
+   // keep nudging them to book and the founder gets false "unbooked" alerts.
+   // Full refunds (amount_refunded >= amount) flip the lead to 'refunded' and
+   // alert the founder. Partial refunds leave the lead paid.
++  // EVERY refund — partial included — also maintains the credit basis
++  // (migration 0023): the cumulative refunded amount is SET from the
++  // charge (never incremented), so resolveSessionCreditCents credits
++  // only what was retained and a redelivery cannot double-subtract.
++  // The SET is MONOTONIC (MAX against the recorded value): Stripe
++  // delivers at-least-once and not in order, so an older refund event
++  // carrying a smaller cumulative amount_refunded can arrive AFTER a
++  // newer one — it must never reduce the recorded basis and inflate
++  // the retained credit.
+   // Refunds match by payment intent, never by email: a refund of an older
+   // purchase must not invalidate the current one.
+-  if (isLive && refundCharge && refundCharge.amount_refunded >= refundCharge.amount) {
++  if (isLive && refundCharge) {
+     const paymentIntent = typeof refundCharge.payment_intent === 'string'
+       ? refundCharge.payment_intent : refundCharge.payment_intent?.id;
++    const fullyRefunded = refundCharge.amount_refunded >= refundCharge.amount;
+     if (paymentIntent) {
+       const refundedLead = await env.DB.prepare(
+         `SELECT id, name, email FROM leads WHERE stripe_payment_intent_id = ? LIMIT 1`
+       ).bind(paymentIntent).first();
+       if (refundedLead) {
+         await env.DB.prepare(
+-          `UPDATE leads SET status = 'refunded' WHERE id = ? AND stripe_payment_intent_id = ? AND status IN ('paid','disputed')`
+-        ).bind(refundedLead.id, paymentIntent).run();
+-        // Await notification enqueue so a provider retry can recover failures.
+-        if (!await emailRecordedByEvent(env, 'refund-notify.html', event.id)) {
+-          await enqueueEmail(env, {
+-            kind: 'email',
+-            to: env.NOTIFICATION_EMAIL || '',
+-            template: 'refund-notify.html',
+-            subject: `[Refund] ${refundedLead.name} — session refunded`,
+-            data: {
+-              lead: refundedLead,
+-              amount: (refundCharge.amount_refunded / 100).toFixed(2),
+-              siteUrl: env.SITE_URL || '',
+-            },
+-            metadata: { event_id: event.id },
+-            lead_id: refundedLead.id,
+-          });
++          `UPDATE leads SET refunded_amount_cents = MAX(COALESCE(refunded_amount_cents, 0), ?)
++           WHERE id = ? AND stripe_payment_intent_id = ?`
++        ).bind(Math.max(0, Number(refundCharge.amount_refunded) || 0), refundedLead.id, paymentIntent).run();
++        if (fullyRefunded) {
++          await env.DB.prepare(
++            `UPDATE leads SET status = 'refunded' WHERE id = ? AND stripe_payment_intent_id = ? AND status IN ('paid','disputed')`
++          ).bind(refundedLead.id, paymentIntent).run();
++          // Await notification enqueue so a provider retry can recover failures.
++          if (!await emailRecordedByEvent(env, 'refund-notify.html', event.id)) {
++            await enqueueEmail(env, {
++              kind: 'email',
++              to: env.NOTIFICATION_EMAIL || '',
++              template: 'refund-notify.html',
++              subject: `[Refund] ${refundedLead.name} — session refunded`,
++              data: {
++                lead: refundedLead,
++                amount: (refundCharge.amount_refunded / 100).toFixed(2),
++                siteUrl: env.SITE_URL || '',
++              },
++              metadata: { event_id: event.id },
++              lead_id: refundedLead.id,
++            });
++          }
+         }
+       } else {
+         console.error('refund requires reconciliation: no matching payment', event.id);
+diff --git a/pivot-site/src/lib/booking.js b/pivot-site/src/lib/booking.js
+index 7da56e9..a616add 100644
+--- a/pivot-site/src/lib/booking.js
++++ b/pivot-site/src/lib/booking.js
+@@ -7,7 +7,7 @@
+ import { json, fail, nowIso, readWebhookText, hmacSha256, safeEqual, uuid, escapeHtml, PACKAGE_FALLBACK, paidAtMs, scoreLead } from './http.js';
+ import { normalizeRefCode } from './affiliates.js';
+ import { getSessionPriceCents, splitMilestoneAmounts } from './billing.js';
+-import { enqueueEmail, enqueueWebhook, sentAlready, getLeadPaidAmountCents } from './email.js';
++import { enqueueEmail, enqueueWebhook, sentAlready, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
+ 
+ // ------------------------------------------------------------
+ // Calendly bookings (S19) — session GMV + owner handoff
+@@ -248,25 +248,51 @@ async function handleCalendlyCreated(env, ctx, payload, bookingUuid) {
+         const sprintCents = (PACKAGE_FALLBACK.sprint || {}).price_cents || 99700;
+         let creditExpired = false;
+         try {
+-          const firstBooking = await env.DB.prepare(
+-            `SELECT scheduled_for FROM calendly_bookings
+-             WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+-             ORDER BY scheduled_for ASC LIMIT 1`
+-          )
+-            .bind(bookingLeadId)
+-            .first();
+-          const anchor = (firstBooking && firstBooking.scheduled_for) || paidLead.paid_at;
++          let anchor = paidLead.paid_at || null;
++          if (!anchor) {
++            const latestBooking = await env.DB.prepare(
++              `SELECT scheduled_for FROM calendly_bookings
++               WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
++               ORDER BY scheduled_for DESC LIMIT 1`
++            )
++              .bind(bookingLeadId)
++              .first();
++            anchor = (latestBooking && latestBooking.scheduled_for) || null;
++          }
+           if (anchor) creditExpired = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000) > 30;
+         } catch (e) {
+-          // Unknown anchor: fall through to the standard $597 remainder.
++          // Unknown anchor: the credit state is unverified — the
++          // footer below reports the amount as unreconciled rather
++          // than promising a remainder.
++          creditExpired = false;
+         }
+         // P2-3: the recorded payment is what the client actually paid, not
+         // the current KV price — the founder may have changed it since.
++        // The CREDIT, though, is what the client still retains: a partial
++        // refund shrinks it (migration 0023 basis, via the resolver), so
++        // the remainder below is never promised against money that went
++        // back out.
+         const paidCents = await getLeadPaidAmountCents(env, bookingLeadId);
+-        const sessionPriceCents = paidCents || Number(await getSessionPriceCents(env));
+-        const sessionCents = creditExpired ? 0 : sessionPriceCents;
++        const credit = await resolveSessionCreditCents(env, bookingLeadId, true);
++        if (!paidCents || credit.ambiguous) {
++          // Paid state verified, amount NOT on record (or the funds are
++          // under dispute): state exactly that. Never present the current
++          // price as the amount paid or promise a remainder computed
++          // from it. (An expired credit needs no amount: the full price
++          // applies either way, and the footer may say so.)
++          return creditExpired
++            ? `A Stripe payment is recorded against this lead. The 30-day session-credit window has passed, so the full $${(sprintCents / 100).toFixed(0)} sprint price applies if the client starts the sprint.`
++            : `A Stripe payment is recorded against this lead, but its amount is not on record — reconcile the amount in Stripe before quoting any remaining balance.`;
++        }
++        if (!credit.cents) {
++          // The payment on record was returned in full (refund or lost
++          // dispute): no session credit remains to promise against it.
++          return `The $${(paidCents / 100).toFixed(0)} Stripe payment recorded against this lead was returned in full, so no session credit remains — the full $${(sprintCents / 100).toFixed(0)} sprint price applies if the client starts the sprint.`;
++        }
++        const sessionCents = creditExpired ? 0 : credit.cents;
+         const remaining = `$${(splitMilestoneAmounts(sprintCents, sessionCents).final / 100).toFixed(0)}`;
+-        return `The $${(sessionPriceCents / 100).toFixed(0)} Stripe payment is recorded against this lead. The remaining ${remaining} is due after written direction lock if the client starts the $${(sprintCents / 100).toFixed(0)} Brand & Web Sprint.`;
++        const retainedNote = credit.cents < paidCents ? ` ($${(credit.cents / 100).toFixed(0)} retained after a partial refund)` : '';
++        return `The $${(paidCents / 100).toFixed(0)} Stripe payment is recorded against this lead${retainedNote}. The remaining ${remaining} is due after written direction lock if the client starts the $${(sprintCents / 100).toFixed(0)} Brand & Web Sprint.`;
+       })()
+     : `No ${sessionPriceDollars} payment is linked to this booking yet. If the client paid under a different email, link it manually before the session.`;
+   ctx.waitUntil(
+diff --git a/pivot-site/src/lib/email.js b/pivot-site/src/lib/email.js
+index 7ddb650..741e422 100644
+--- a/pivot-site/src/lib/email.js
++++ b/pivot-site/src/lib/email.js
+@@ -427,13 +427,19 @@ async function sentPaymentEmailAlready(env, template, leadId, paymentKey) {
+ 
+ // Store the paid amount and payment identity in the same update. A missing
+ // migration must fail the webhook so Stripe retries after it is applied.
++// A new payment also resets the credit basis (migration 0023): refunds
++// and disputes against the PREVIOUS payment must not shrink or suspend
++// this payment's credit. The reset rides the same guarded update, so a
++// redelivery of an already-processed payment cannot wipe a refund that
++// landed against it in the meantime.
+ async function updateLeadPaidState(env, leadId, paidAt, amountCents, paymentIntent, paymentKey) {
+   const id = typeof paymentIntent === 'string' ? paymentIntent : paymentIntent?.id;
+   const key = paymentKey || id;
+   if (!key || !Number.isFinite(paidAt)) throw new Error('Payment identity and timestamp are required');
+   await env.DB.batch([
+     env.DB.prepare(
+-      `UPDATE leads SET status = 'paid', paid_at = ?, paid_amount_cents = ?, stripe_payment_intent_id = ?
++      `UPDATE leads SET status = 'paid', paid_at = ?, paid_amount_cents = ?, stripe_payment_intent_id = ?,
++         refunded_amount_cents = 0, dispute_open = 0
+        WHERE id = ? AND (paid_at IS NULL OR paid_at <= ?)
+          AND NOT EXISTS (SELECT 1 FROM stripe_payments WHERE id = ?)`
+     ).bind(paidAt, amountCents, id || null, leadId, paidAt, key),
+@@ -445,6 +451,76 @@ async function updateLeadPaidState(env, leadId, paidAt, amountCents, paymentInte
+ // P2-3 reader: the amount the lead actually paid, or null when unknown
+ // (pre-existing paid rows, or the column absent pre-migration). Callers fall
+ // back to getSessionPriceCents(env).
++// Credit basis: what the lead paid, what came back out, and whether
++// the funds are currently pulled by an open dispute (migration 0023,
++// maintained by the refund/dispute handlers). Before that migration
++// lands the extra columns are absent — fall back to the paid amount
++// alone (the pre-0023 behavior) rather than failing the read, the
++// same schema tolerance getLeadPaidAmountCents has always had.
++// FAIL-SAFE (GPT residual finding): the legacy fallback is ONLY for
++// the genuine pre-schema error (the basis columns do not exist yet).
++// Any OTHER read failure returns readFailed — the resolver treats
++// it as ambiguous, because a failed read must never silently
++// authorize full credit the way the old broad catch did (it
++// returned the paid amount with refunded=0 / disputeOpen=false on
++// every error, including post-migration D1 failures).
++async function getLeadCreditBasis(env, leadId) {
++  if (!leadId) return null;
++  try {
++    const row = await env.DB.prepare(
++      `SELECT paid_amount_cents, refunded_amount_cents, dispute_open FROM leads WHERE id = ? LIMIT 1`
++    )
++      .bind(leadId)
++      .first();
++    if (!row) return null;
++    const paid = Number(row.paid_amount_cents);
++    const refunded = Number(row.refunded_amount_cents);
++    return {
++      paid: Number.isFinite(paid) && paid > 0 ? Math.round(paid) : null,
++      refunded: Number.isFinite(refunded) && refunded > 0 ? Math.round(refunded) : 0,
++      disputeOpen: Number(row.dispute_open) === 1,
++    };
++  } catch (e) {
++    if (/no such column/i.test(String((e && e.message) || e))) {
++      return { paid: await getLeadPaidAmountCents(env, leadId), refunded: 0, disputeOpen: false };
++    }
++    console.error('credit basis read failed; treating as ambiguous', leadId, e.message);
++    return { paid: null, refunded: 0, disputeOpen: false, readFailed: true };
++  }
++}
++
++// Verified session credit: the amount a lead VERIFIABLY paid for
++// their Session and still RETAINS (leads.paid_amount_cents minus
++// leads.refunded_amount_cents — refunds and lost disputes reduce the
++// basis as their events land). Returns { cents, ambiguous }:
++// - retained amount on record -> { retained amount, false }
++// - the payment was returned in full (refund, or dispute closed
++//   lost) -> { 0, false }: no credit remains, and nothing is left
++//   to reconcile — the full price is simply due.
++// - a dispute is OPEN against the payment -> { 0, true, suspended:
++//   true } AMBIGUOUS: the funds are pulled while the dispute runs,
++//   so the credit suspends exactly like an unverified amount; the
++//   dispute's close restores it (won) or voids it (lost).
++// - a paid state exists (caller passes hasPaidState) but NO verified
++//   amount -> { 0, true } AMBIGUOUS: the caller must not assume the
++//   current price was paid; route to founder reconciliation.
++// - the basis READ FAILED (any error other than the pre-0023 schema
++//   absence) -> { 0, true } AMBIGUOUS: a failed read proves nothing
++//   about the money, so it can never authorize credit.
++// - no paid state and no amount -> { 0, false } (never paid: no
++//   credit, and nothing to reconcile).
++// The current KV price is NEVER a substitute for a past payment.
++async function resolveSessionCreditCents(env, leadId, hasPaidState) {
++  const basis = await getLeadCreditBasis(env, leadId);
++  if (basis && basis.readFailed) return { cents: 0, ambiguous: true };
++  if (basis && basis.paid) {
++    const retained = basis.paid - basis.refunded;
++    if (retained <= 0) return { cents: 0, ambiguous: false };
++    if (basis.disputeOpen) return { cents: 0, ambiguous: true, suspended: true };
++    return { cents: retained, ambiguous: false };
++  }
++  return { cents: 0, ambiguous: !!hasPaidState };
++}
+ async function getLeadPaidAmountCents(env, leadId) {
+   if (!leadId) return null;
+   try {
+@@ -475,4 +551,5 @@ export {
+   sentPaymentEmailAlready,
+   updateLeadPaidState,
+   getLeadPaidAmountCents,
++  resolveSessionCreditCents,
+ };
+diff --git a/pivot-site/src/lib/outbox.js b/pivot-site/src/lib/outbox.js
+index efe640f..e5e11ae 100644
+--- a/pivot-site/src/lib/outbox.js
++++ b/pivot-site/src/lib/outbox.js
+@@ -19,6 +19,39 @@ export async function persistPaymentEmails(env, paymentKey, jobs) {
+   await env.DB.batch(statements);
+ }
+ 
++// Intake counterpart to persistPaymentEmails: the contact, lead and
++// founding-application notifications ride the same durable tier, so a
++// send whose queue message dies is redelivered by the hourly outbox
++// sweep instead of sitting 'queued' until the stale-queued sweep
++// terminally fails it. The intake key identifies the intake EVENT
++// (callers compose it from the lead id plus, where a resubmission is a
++// genuinely new event, the submit key or submission timestamp), so a
++// later resubmission still mails while a replay of the same event
++// does not duplicate. Suppression mirrors the payment path: a
++// queued/sent record for the same intake key + template + lead
++// suppresses a re-persist.
++export async function persistIntakeEmails(env, intakeKey, jobs) {
++  if (!intakeKey) throw new Error('Intake delivery requires an intake identity');
++  const statements = [];
++  for (const job of jobs) {
++    const id = await sha256Hex(`${intakeKey}:${job.template}`);
++    const payload = {
++      ...job,
++      metadata: { ...(job.metadata || {}), intake_key: intakeKey },
++      delivery_key: id, emails_sent_id: id, email_log_id: id,
++    };
++    statements.push(env.DB.prepare(
++      `INSERT INTO email_outbox (id, created_at, payload)
++       SELECT ?, ?, ? WHERE NOT EXISTS (
++         SELECT 1 FROM emails_sent WHERE template = ? AND status IN ('queued','sent')
++           AND json_extract(metadata, '$.intake_key') = ?
++           AND json_extract(metadata, '$.lead_id') = ?
++       ) ON CONFLICT(id) DO NOTHING`
++    ).bind(id, nowIso(), JSON.stringify(payload), job.template, intakeKey, job.lead_id || null));
++  }
++  await env.DB.batch(statements);
++}
++
+ export async function dispatchEmailOutbox(env) {
+   const rows = await env.DB.prepare(
+     `SELECT id, payload FROM email_outbox WHERE dispatched_at IS NULL ORDER BY created_at LIMIT 100`
+diff --git a/pivot-site/src/worker.js b/pivot-site/src/worker.js
+index 144b7b1..4098dad 100644
+--- a/pivot-site/src/worker.js
++++ b/pivot-site/src/worker.js
+@@ -34,7 +34,7 @@
+ // ============================================================
+ 
+ import { isoCutoffSql } from './lib/pure.js';
+-import { dispatchEmailOutbox } from './lib/outbox.js';
++import { dispatchEmailOutbox, persistIntakeEmails } from './lib/outbox.js';
+ import { CORS, stripCors, json, fail, authorized, readJson, verifyTurnstile, nowIso, legacyRedirectFor, badBody, sha256Hex, nowEpoch, escapeHtml, uuid, bodyTooLarge, MAX_WEBHOOK_BYTES, BUSINESS_TYPES, CHANNELS, PACKAGE_FALLBACK, scoreLead, readWebhookText } from './lib/http.js';
+ import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, processWebhookMessage, sweepStaleQueuedEmails } from './lib/email.js';
+ import { createStripeCheckoutSession, ensureFreshCheckoutUrl, getSessionPriceCents, getStripeCheckoutSession, handleStripeWebhook, handleInvoiceStatus, handleInvoiceReconcile, handleInvoiceTrigger } from './lib/billing.js';
+@@ -325,26 +325,31 @@ async function handleApiLead(request, env, ctx) {
+       channel: lead.channel,
+     })
+   );
+-  ctx.waitUntil(
+-    Promise.all([
+-      enqueueEmail(env, {
+-        kind: 'email',
+-        to: lead.email,
+-        template: 'lead_acknowledgement.html',
+-        subject: 'Thanks for reaching out - Sofrito Studio',
+-        data: { name: lead.name, checkout_status_text: checkoutStatusText, checkout_action: checkoutAction },
+-        lead_id: lead.id,
+-      }),
+-      enqueueEmail(env, {
+-        kind: 'email',
+-        to: env.NOTIFICATION_EMAIL || '',
+-        template: 'new-lead-notify.html',
+-        subject: `New lead received: ${lead.name}`,
+-        data: { lead: ownerLead, siteUrl: env.SITE_URL || '' },
+-        lead_id: lead.id,
+-      }),
+-    ])
+-  );
++  // Durable delivery (fix phase, 2026-12-16): persist both emails to
++  // the outbox, then dispatch. The intake key carries the submit key
++  // (or the submission timestamp when the caller sent none) because a
++  // resubmission of this lead is a NEW event — a fresh checkout with a
++  // fresh link in the acknowledgement — while a replay of the same
++  // event must not duplicate.
++  await persistIntakeEmails(env, `lead:${lead.id}:${submitKey || lead.created_at}`, [
++    {
++      kind: 'email',
++      to: lead.email,
++      template: 'lead_acknowledgement.html',
++      subject: 'Thanks for reaching out - Sofrito Studio',
++      data: { name: lead.name, checkout_status_text: checkoutStatusText, checkout_action: checkoutAction },
++      lead_id: lead.id,
++    },
++    {
++      kind: 'email',
++      to: env.NOTIFICATION_EMAIL || '',
++      template: 'new-lead-notify.html',
++      subject: `New lead received: ${lead.name}`,
++      data: { lead: ownerLead, siteUrl: env.SITE_URL || '' },
++      lead_id: lead.id,
++    },
++  ]);
++  ctx.waitUntil(dispatchEmailOutbox(env));
+ 
+   return json({ ok: true, id: lead.id, created_at: lead.created_at, checkout_url: checkoutUrl }, 201);
+ }
+@@ -443,14 +448,23 @@ async function handleFoundingApplication(request, env, ctx) {
+   const created_at = nowIso();
+   const notes = `Showcase: ${showcase_link || '—'}` + (message ? `\n\nAnything else: ${message}` : '');
+ 
+-  const existing = await env.DB.prepare(`SELECT id FROM leads WHERE id = ? LIMIT 1`).bind(id).first();
++  const existing = await env.DB.prepare(`SELECT id, notes FROM leads WHERE id = ? LIMIT 1`).bind(id).first();
+   if (existing) {
++    // Notes preservation (fix phase, 2026-12-16): the founder's CRM
++    // notes live in this column, so a reapplication must not overwrite
++    // them with the freshly composed application note. The new note is
++    // appended behind a dated separator; an identical repost leaves
++    // the stored notes untouched.
++    const priorNotes = String(existing.notes || '').trim();
++    const mergedNotes = priorNotes && !priorNotes.includes(notes)
++      ? `${priorNotes}\n\n--- Reapplication ${created_at.slice(0, 10)} ---\n${notes}`
++      : priorNotes || notes;
+     await env.DB.prepare(
+       `UPDATE leads SET name = ?, phone = COALESCE(NULLIF(?, ''), phone),
+         business_name = ?, business_type = COALESCE(NULLIF(?, ''), business_type),
+         message = ?, notes = ?, updated_at = ?, submit_key = COALESCE(?, submit_key)
+        WHERE id = ?`
+-    ).bind(name, phone, business_name, business_type, fit_reason, notes, created_at, submitKey, id).run();
++    ).bind(name, phone, business_name, business_type, fit_reason, mergedNotes, created_at, submitKey, id).run();
+     return json({ ok: true, id, duplicate: true }, 200);
+   }
+ 
+@@ -465,26 +479,29 @@ async function handleFoundingApplication(request, env, ctx) {
+   // The existing lead.new consumer (Zapier → Sheets) picks this up as a lead;
+   // the channel field distinguishes founding applications downstream.
+   ctx.waitUntil(enqueueWebhook(env, 'lead.new', { ...app, channel: 'founding_application', source: 'founding_round' }));
+-  ctx.waitUntil(
+-    Promise.all([
+-      enqueueEmail(env, {
+-        kind: 'email',
+-        to: env.NOTIFICATION_EMAIL || '',
+-        template: 'founding-application-notify.html',
+-        subject: `New founding application: ${name} — ${business_name}`,
+-        data: { app },
+-        lead_id: id,
+-      }),
+-      enqueueEmail(env, {
+-        kind: 'email',
+-        to: email,
+-        template: 'founding-application-ack.html',
+-        subject: 'We got your founding application — Sofrito Studio',
+-        data: { name },
+-        lead_id: id,
+-      }),
+-    ])
+-  );
++  // Durable delivery (fix phase, 2026-12-16): persist both emails to
++  // the outbox, then dispatch — same tier as the payment emails.
++  // Notifications fire only on first creation (a reapplication returns
++  // duplicate above), so the application id keys the intake event.
++  await persistIntakeEmails(env, `founding:${id}`, [
++    {
++      kind: 'email',
++      to: env.NOTIFICATION_EMAIL || '',
++      template: 'founding-application-notify.html',
++      subject: `New founding application: ${name} — ${business_name}`,
++      data: { app },
++      lead_id: id,
++    },
++    {
++      kind: 'email',
++      to: email,
++      template: 'founding-application-ack.html',
++      subject: 'We got your founding application — Sofrito Studio',
++      data: { name },
++      lead_id: id,
++    },
++  ]);
++  ctx.waitUntil(dispatchEmailOutbox(env));
+ 
+   return json({ ok: true, id, created_at }, 201);
+ }
+@@ -552,10 +569,87 @@ async function handleContact(request, env, ctx) {
+   // bounding amplification. Receipt-recovery behavior is unchanged: the
+   // replay checks below still run for requests that pass this gate.
+   const ipForRl = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
++  // Atomic D1 counter (migration 0022): one upsert statement
++  // increments and returns the count, exact under concurrency.
++  // (The original PR #48 version counted in KV with a
++  // read/increment/write sequence whose write was deferred to
++  // waitUntil — concurrent requests could all read the same count
++  // and pass, so the cap was advisory under parallelism. That
++  // finding, raised on independent review, is what this replaces.)
++  // Failure posture (decided, fix phase): GRACEFUL DEGRADATION.
++  // /api/contact is a lead-capture path — if the counter store
++  // fails (e.g. an unmigrated environment), the endpoint degrades
++  // to the best-effort KV counter below (same key, same
++  // 10-per-5-minute cap) and logs loudly. It never fails fully
++  // open (the KV cap still applies; only exactness under
++  // concurrency is lost while degraded) and never fails closed
++  // (a counter outage must not block legitimate submissions).
++  // HONEST BOUND on the fallback (GPT residual finding): the KV
++  // counter enforces the cap SEQUENTIALLY only. Its read /
++  // increment / deferred-write sequence is the same non-atomic
++  // class as the original PR #48 design, so under concurrency it
++  // is best-effort — parallel requests can read the same count
++  // and pass. Concurrent enforcement is NOT claimed on this
++  // evidence; the forced-failure runtime test proves the
++  // sequential cap only. The fallback is a degraded mode entered
++  // solely on D1 counter failure; the atomic D1 counter above is
++  // the enforcement of record whenever it is reachable.
++  // Evidenced by the runtime test 'contact IP limiter degrades
++  // to the KV counter when the D1 counter fails'.
+   const ipRlKey = `rl:contact-ip:${ipForRl}`;
+-  const ipCount = parseInt(await env.CONFIG.get(ipRlKey) || '0', 10);
+-  if (ipCount >= 10) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
+-  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 300 }));
++  let ipCount = null;
++  try {
++    const nowS = Math.floor(Date.now() / 1000);
++    const row = await env.DB.prepare(
++      `INSERT INTO rate_limit_counters (key, window_start, count) VALUES (?1, ?2, 1)
++       ON CONFLICT(key) DO UPDATE SET
++         count = CASE WHEN window_start <= ?3 THEN 1 ELSE count + 1 END,
++         window_start = CASE WHEN window_start <= ?3 THEN ?2 ELSE window_start END
++       RETURNING count`
++    ).bind(ipRlKey, nowS, nowS - 300).first();
++    ipCount = Number(row && row.count);
++    if (!Number.isFinite(ipCount)) throw new Error('counter returned no row');
++  } catch (e) {
++    console.error('contact IP counter (D1) failed; KV fallback', e.message);
++    // Distinguish a MISSING key (normal first request in the
++    // window: prior count 0) from a PRESENT but unparseable value
++    // (counter corruption: log it as such). Either way the
++    // availability posture holds — count from the parsed value
++    // when finite, else from 0 — but corruption is never silent.
++    const stored = await env.CONFIG.get(ipRlKey);
++    let prior = 0;
++    if (stored !== null && stored !== undefined) {
++      const parsed = parseInt(stored, 10);
++      if (Number.isFinite(parsed)) prior = parsed;
++      else console.error('contact IP counter (KV fallback): stored value unparseable — counter corruption; counting from 0');
++    }
++    ipCount = prior + 1;
++    ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount), { expirationTtl: 300 }));
++  }
++  if (ipCount > 10) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
++
++  // Turnstile gate (fix phase, 2026-12-16): every NEW /api/contact
++  // submission must carry a valid token — the per-IP counter above is
++  // containment, not a bot check, and on its own it let one IP queue
++  // two emails per accepted post. One exemption: a standalone replay
++  // whose submit_key already maps to a stored lead returns the
++  // original receipt without verification — receipt recovery, because
++  // tokens are single-use and short-lived, so a lost-receipt retry
++  // could never present a fresh one. A failed verification re-checks
++  // for a just-committed twin (concurrent double-submit) before
++  // failing, so the twin still lands on the receipt.
++  if (standalone) {
++    const receipt = await existingQuizReceipt();
++    if (receipt) return receipt;
++  }
++  const turnstileToken = String(body.turnstile_token || body['cf-turnstile-response'] || '').trim();
++  if (!(await verifyTurnstile(env, turnstileToken))) {
++    if (standalone) {
++      const receipt = await existingQuizReceipt();
++      if (receipt) return receipt;
++    }
++    return fail('Turnstile verification failed.', 422);
++  }
+ 
+   const rlKey = testLead ? `rl:quiz-test:${email}` : `rl:contact:${email}`;
+   if (!standalone && !testLead) {
+@@ -607,29 +701,38 @@ async function handleContact(request, env, ctx) {
+   if (testLead) return json({ ok: true, id: lead.id, score: lead.score }, 201);
+ 
+   const baseData = { lead, lang, siteUrl: env.SITE_URL || '' };
+-  ctx.waitUntil(Promise.all([
+-    enqueueEmail(env, {
++  // Durable delivery (fix phase, 2026-12-16): both notifications persist
++  // to the email outbox before the receipt returns; the immediate
++  // dispatch rides waitUntil and the hourly outbox sweep redelivers
++  // anything it misses, instead of a lost queue message sitting
++  // 'queued' until the stale-queued sweep fails it. The lead id is
++  // unique per accepted submission (a fresh uuid, or derived from the
++  // standalone submit key), so it keys the intake event. Test-mode
++  // leads return earlier and stay silent.
++  await persistIntakeEmails(env, `contact:${lead.id}`, [
++    {
+       kind: 'email',
+       to: email,
+       template: 'form-confirm.html',
+       subject: lang === 'es' ? 'Recibimos tu mensaje — Sofrito Studio' : 'Your message is in — Sofrito Studio',
+       data: baseData,
+       lead_id: lead.id,
+-    }),
+-    // Owner notification — the S-1 pattern (same EMAIL_QUEUE -> Resend path,
+-    // same tracking/suppression discipline as the founding and lead handlers).
+-    // Before this, a contact or standalone-quiz lead persisted and acked the
+-    // customer but never told the owner; visibility rode the lead.new webhook
+-    // and the CRM alone. Test-mode leads return earlier and stay silent.
+-    enqueueEmail(env, {
++    },
++    // Owner notification — the S-1 pattern (same tracking/suppression
++    // discipline as the founding and lead handlers). Before this, a
++    // contact or standalone-quiz lead persisted and acked the customer
++    // but never told the owner; visibility rode the lead.new webhook
++    // and the CRM alone.
++    {
+       kind: 'email',
+       to: env.NOTIFICATION_EMAIL || '',
+       template: 'new-lead-notify.html',
+       subject: `New lead received: ${lead.name}`,
+       data: { lead, siteUrl: env.SITE_URL || '' },
+       lead_id: lead.id,
+-    }),
+-  ]));
++    },
++  ]);
++  ctx.waitUntil(dispatchEmailOutbox(env));
+   ctx.waitUntil(enqueueWebhook(env, 'lead.new', { ...lead, lang }));
+   // Standalone quiz measurement uses the privacy-filtered Umami events.
+   if (!standalone) {
