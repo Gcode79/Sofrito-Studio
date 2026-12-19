@@ -704,47 +704,86 @@ async function handleDisputeEvent(env, ctx, event) {
     console.error('dispute could not be matched to a lead by payment intent', dispute.id || '', paymentIntentId || '(none)');
   }
 
+  // Historical upgrade (pre-0025 rows were keyed by Stripe EVENT id and stored
+  // no charge/payment/dispute identity, so UNIQUE(source_id) cannot see a
+  // replay and no closure row exists). Amount and direction cannot prove the
+  // same dispute: never rename or claim a legacy row. Any matching legacy
+  // movement is ambiguous, so preserve the ledger untouched and record this
+  // event for founder/Stripe reconciliation.
+  const movementKey = `dispute:${dispute.id}:${isCreated ? 'opened' : 'won'}`;
+  async function legacyMovementCount(signedCents, paid) {
+    const rows = await env.DB.prepare(
+      `SELECT source_id FROM revenue
+       WHERE source = 'stripe' AND source_id NOT LIKE 'dispute:%'
+         AND amount_cents = ? AND paid = ?
+         AND description ${isCreated ? "= 'dispute opened'" : "LIKE 'dispute won%'"}
+       LIMIT 50`
+    ).bind(signedCents, paid ? 1 : 0).all();
+    return (rows.results || []).length;
+  }
+  let ambiguousCandidates = 0;
+
   if (isCreated) {
-    await insertRevenue(env, ctx, {
-      occurred_at: occurredAt,
-      source: 'stripe',
-      source_id: `dispute:${dispute.id}:${isCreated ? 'opened' : 'won'}`,
-      session_id: chargeId,
-      amount_cents: -amountCents,
-      currency: dispute.currency || 'usd',
-      description: 'dispute opened',
-      metadata: { event_type: event.type, stripe_event_id: event.id },
-      paid: false,
-    }, lead);
-    if (lead) {
-      await env.DB.prepare(
-        `UPDATE leads SET dispute_open = 1,
-            status = CASE WHEN status = 'paid' THEN 'disputed' ELSE status END
-         WHERE id = ? AND stripe_payment_intent_id = ?
-           AND NOT EXISTS (SELECT 1 FROM dispute_closures
-                           WHERE payment_intent_id = ? AND dispute_id = ?)`
-      ).bind(lead.id, paymentIntentId, paymentIntentId, dispute.id).run();
+    ambiguousCandidates = await legacyMovementCount(-amountCents, false);
+    if (!ambiguousCandidates) {
+      await insertRevenue(env, ctx, {
+        occurred_at: occurredAt,
+        source: 'stripe',
+        source_id: movementKey,
+        session_id: chargeId,
+        amount_cents: -amountCents,
+        currency: dispute.currency || 'usd',
+        description: 'dispute opened',
+        metadata: { event_type: event.type, stripe_event_id: event.id },
+        paid: false,
+      }, lead);
+      if (lead) {
+        await env.DB.prepare(
+          `UPDATE leads SET dispute_open = 1,
+              status = CASE WHEN status = 'paid' THEN 'disputed' ELSE status END
+           WHERE id = ? AND stripe_payment_intent_id = ?
+             AND NOT EXISTS (SELECT 1 FROM dispute_closures
+                             WHERE payment_intent_id = ? AND dispute_id = ?)`
+        ).bind(lead.id, paymentIntentId, paymentIntentId, dispute.id).run();
+      }
     }
   } else if (won) {
-    await insertRevenue(env, ctx, {
-      occurred_at: occurredAt,
-      source: 'stripe',
-      source_id: `dispute:${dispute.id}:${isCreated ? 'opened' : 'won'}`,
-      session_id: chargeId,
-      amount_cents: amountCents,
-      currency: dispute.currency || 'usd',
-      description: 'dispute won — funds returned',
-      metadata: { event_type: event.type, stripe_event_id: event.id },
-      paid: true,
-    }, lead);
+    ambiguousCandidates = await legacyMovementCount(amountCents, true);
+    if (!ambiguousCandidates) {
+      await insertRevenue(env, ctx, {
+        occurred_at: occurredAt,
+        source: 'stripe',
+        source_id: movementKey,
+        session_id: chargeId,
+        amount_cents: amountCents,
+        currency: dispute.currency || 'usd',
+        description: 'dispute won — funds returned',
+        metadata: { event_type: event.type, stripe_event_id: event.id },
+        paid: true,
+      }, lead);
+    }
   }
 
-  if (!isCreated && paymentIntentId) {
+  const closure = !isCreated && paymentIntentId
+    ? env.DB.prepare(
+        `INSERT INTO dispute_closures(payment_intent_id, dispute_id, outcome, amount_cents)
+         VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`
+      ).bind(paymentIntentId, dispute.id, dispute.status, amountCents)
+    : null;
+
+  if (ambiguousCandidates) {
+    console.error('ambiguous legacy dispute ledger movement; routed to reconciliation', dispute.id, 'candidates', ambiguousCandidates);
+    const reconciliation = env.DB.prepare(
+      `INSERT INTO dispute_reconciliation
+         (event_id, event_type, dispute_id, payment_intent_id, charge_id, amount_cents, currency, outcome, candidate_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING`
+    ).bind(event.id, event.type, dispute.id, paymentIntentId, chargeId, amountCents, dispute.currency || 'usd', isCreated ? 'opened' : 'won', ambiguousCandidates);
+    // Reconciliation row and terminal closure commit together or not at all.
+    if (closure) await env.DB.batch([reconciliation, closure]);
+    else await reconciliation.run();
+  } else if (closure) {
     // Migration 0025 updates the matching credit basis on first insert.
-    await env.DB.prepare(
-      `INSERT INTO dispute_closures(payment_intent_id, dispute_id, outcome, amount_cents)
-       VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`
-    ).bind(paymentIntentId, dispute.id, dispute.status, amountCents).run();
+    await closure.run();
   }
 
   const evidenceDue = dispute.evidence_details && dispute.evidence_details.due_by
