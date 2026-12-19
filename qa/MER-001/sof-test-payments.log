@@ -1,0 +1,5 @@
+
+> sofrito-studio-site@1.0.0 test:payments
+> node scripts/test-payments.js
+
+24 assertions passed.

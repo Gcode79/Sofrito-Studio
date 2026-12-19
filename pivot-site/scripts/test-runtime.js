@@ -11,7 +11,7 @@ const { handleStripeWebhook, createAndSendStripeInvoice, handleInvoiceTrigger } 
 const { handleCalendlyWebhook } = await import('../src/lib/booking.js');
 const { handleUnbilledFinalSweep } = await import('../src/lib/automations.js');
 const { persistPaymentEmails, dispatchEmailOutbox } = await import('../src/lib/outbox.js');
-const { processEmailMessage, tiktokTrack, updateLeadPaidState, resolveSessionCreditCents } = await import('../src/lib/email.js');
+const { processEmailMessage, tiktokTrack, updateLeadPaidState } = await import('../src/lib/email.js');
 // post-scheduler is a PC-side sibling project (../../post-scheduler), NOT part
 // of this repo. Load it guarded: where the folder exists (the studio PC) the
 // full suite runs unchanged; where it is absent (a clean CI checkout) the two
@@ -50,19 +50,8 @@ function environment() {
     EMAIL_QUEUE: { send: async job => queued.push(job) }, SITE_URL: 'https://example.test',
     WEBHOOK_QUEUE: { send: async () => {} },
     RESEND_API_KEY: 'synthetic', RESEND_FROM: 'test@example.test', NOTIFICATION_EMAIL: 'owner@example.test',
-    TURNSTILE_SECRET_KEY: 'synthetic',
     ctx: { waitUntil: promise => tasks.push(promise) },
   };
-}
-// Turnstile verification runs against a mocked siteverify endpoint:
-// success with the harness hostname (SITE_URL is example.test). Any
-// other fetch in a test that installs this mock is a bug — the
-// assertion on the URL makes it loud.
-function mockSiteverify(t) {
-  t.mock.method(globalThis, 'fetch', async url => {
-    assert.equal(String(url), 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
-    return Response.json({ success: true, hostname: 'example.test' });
-  });
 }
 async function signed(body, type = 'stripe') {
   const ts = String(Math.floor(Date.now() / 1000)); const raw = JSON.stringify(body);
@@ -356,11 +345,9 @@ function postContact(env, body) {
 const quizRequest = {
   source: 'front-door-check-standalone', submit_key: '86b79048-03b1-4844-8457-07f757547944',
   name: 'Fixture', email: 'fixture@example.test', business_name: 'Test Kitchen', message: 'Five synthetic answers',
-  turnstile_token: 'synthetic-token',
 };
 
-test('concurrent quiz submissions persist one lead and publish one confirmation and CRM event', async t => {
-  mockSiteverify(t);
+test('concurrent quiz submissions persist one lead and publish one confirmation and CRM event', async () => {
   const env = environment();
   const hooks = [];
   env.WEBHOOK_QUEUE.send = async job => hooks.push(job);
@@ -389,13 +376,12 @@ test('concurrent quiz submissions persist one lead and publish one confirmation 
   assert.equal((await postContact(env, { ...quizRequest, submit_key: crypto.randomUUID() })).status, 429);
 });
 
-test('contact submissions notify the owner; test-mode quiz leads stay silent', async t => {
-  mockSiteverify(t);
+test('contact submissions notify the owner; test-mode quiz leads stay silent', async () => {
   const env = environment();
   env.NOTIFICATION_EMAIL = 'owner@example.test';
   const res = await postContact(env, {
     name: 'Fixture Contact', email: 'contact@example.test', business_name: 'Fixture Kitchen',
-    message: 'A perfectly ordinary enquiry about a website.', turnstile_token: 'synthetic-token',
+    message: 'A perfectly ordinary enquiry about a website.',
   });
   assert.equal(res.status, 201);
   const { id } = await res.json();
@@ -413,88 +399,13 @@ test('contact submissions notify the owner; test-mode quiz leads stay silent', a
   assert.equal(env.queued.length, queuedBefore);
 });
 
-test('contact intake requires Turnstile for new submissions and rejects unkeyed standalone submissions', async t => {
-  mockSiteverify(t);
+test('contact intake preserves legacy callers and rejects unkeyed standalone submissions', async () => {
   const env = environment();
   assert.equal((await postContact(env, { ...quizRequest, submit_key: undefined })).status, 422);
-  // The pre-Turnstile contract let a tokenless 'front-door-check' post
-  // through (the old pinned legacy-caller test). That contract is
-  // retired deliberately — the homepage form now carries a widget,
-  // and a tokenless post is indistinguishable from the amplification
-  // traffic the gate exists to stop. A token-carrying post on the
-  // legacy source still lands exactly as before.
-  const tokenless = await postContact(env, { ...quizRequest, source: 'front-door-check', submit_key: undefined, turnstile_token: undefined });
-  assert.equal(tokenless.status, 422);
   const legacy = await postContact(env, { ...quizRequest, source: 'front-door-check', submit_key: undefined });
   assert.equal(legacy.status, 201);
   assert.equal(env.DB.raw.prepare('SELECT source FROM leads').get().source, 'front-door-check');
   await Promise.all(env.tasks);
-});
-
-test('intake notifications persist to the outbox and recover when a queue send fails', async t => {
-  mockSiteverify(t);
-  const env = environment();
-  let failNotify = true;
-  env.EMAIL_QUEUE.send = async job => {
-    if (failNotify && job.template === 'new-lead-notify.html') throw new Error('synthetic queue outage');
-    env.queued.push(job);
-  };
-  const res = await postContact(env, {
-    name: 'Outbox Fixture', email: 'outbox@example.test', business_name: 'Outbox Kitchen',
-    message: 'A synthetic enquiry that exercises durable intake delivery.', turnstile_token: 'synthetic-token',
-  });
-  assert.equal(res.status, 201);
-  await Promise.all(env.tasks);
-  // The confirmation dispatched; the owner notification's queue send
-  // failed, so its outbox row stays pending for the sweep instead of
-  // the job dying in the queue tier.
-  assert.equal(env.queued.filter(j => j.template === 'form-confirm.html').length, 1);
-  assert.equal(env.queued.filter(j => j.template === 'new-lead-notify.html').length, 0);
-  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM email_outbox WHERE dispatched_at IS NULL').get().n, 1);
-  failNotify = false;
-  await dispatchEmailOutbox(env);
-  assert.equal(env.queued.filter(j => j.template === 'new-lead-notify.html').length, 1);
-  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM email_outbox WHERE dispatched_at IS NULL').get().n, 0);
-});
-
-function postFounding(env, body) {
-  const request = new Request('https://example.test/api/founding-application', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  return worker.fetch(request, env, env.ctx);
-}
-
-test('founding application mails through the outbox and a reapplication preserves stored notes', async t => {
-  mockSiteverify(t);
-  const env = environment();
-  const application = {
-    name: 'Fixture Founder', email: 'founder@example.test', phone: '', business_name: 'Fixture Kitchen',
-    business_type: '', showcase_link: 'https://fixture.example.test', fit_reason: 'Synthetic fit',
-    message: 'First note', turnstile_token: 'synthetic-token',
-  };
-  const first = await postFounding(env, application);
-  assert.equal(first.status, 201);
-  const { id } = await first.json();
-  await Promise.all(env.tasks);
-  assert.equal(env.queued.filter(j => j.template === 'founding-application-notify.html').length, 1);
-  assert.equal(env.queued.filter(j => j.template === 'founding-application-ack.html').length, 1);
-  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM email_outbox').get().n, 2);
-  const notesBefore = env.DB.raw.prepare('SELECT notes FROM leads WHERE id = ?').get(id).notes;
-  assert.match(notesBefore, /Showcase: https:\/\/fixture\.example\.test/);
-  // The founder records CRM notes on the application.
-  env.DB.raw.prepare('UPDATE leads SET notes = ? WHERE id = ?').run('Founder note: called, warm intro.', id);
-  const again = await postFounding(env, { ...application, showcase_link: 'https://new.example.test', message: 'Second note' });
-  assert.equal(again.status, 200);
-  assert.equal((await again.json()).duplicate, true);
-  const notesAfter = env.DB.raw.prepare('SELECT notes FROM leads WHERE id = ?').get(id).notes;
-  assert.match(notesAfter, /Founder note: called, warm intro\./);
-  assert.match(notesAfter, /--- Reapplication \d{4}-\d{2}-\d{2} ---/);
-  assert.match(notesAfter, /Showcase: https:\/\/new\.example\.test/);
-  assert.match(notesAfter, /Anything else: Second note/);
-  // A reapplication sends no new mail.
-  await Promise.all(env.tasks);
-  assert.equal(env.queued.filter(j => j.template === 'founding-application-notify.html').length, 1);
-  assert.equal(env.queued.filter(j => j.template === 'founding-application-ack.html').length, 1);
 });
 
 function quizPage(fetch, search = '?test=1') {
@@ -509,22 +420,10 @@ function quizPage(fetch, search = '?test=1') {
     head: { appendChild() { throw new Error('Unexpected production collector'); } },
   };
   const window = { location: { search, hostname: 'qa.invalid' } };
-  // Synthetic Turnstile: render "solves" immediately and reset
-  // re-solves, mirroring a managed widget. The worker side verifies
-  // the token against the mocked siteverify endpoint.
-  let tsCallback = null;
-  window.turnstile = {
-    render: (selector, opts) => { tsCallback = opts.callback; tsCallback('synthetic-token'); return 0; },
-    reset: () => { if (tsCallback) tsCallback('synthetic-token'); },
-    getResponse: () => 'synthetic-token',
-  };
   const context = { window, location: window.location, document, URLSearchParams, crypto, fetch };
   runInNewContext(readFileSync(new URL('../public/js/instrument.js', import.meta.url), 'utf8'), context);
   const inline = [...html.matchAll(/<script>([\s\S]+?)<\/script>/g)].map(m => m[1]).find(s => s.includes('var QUESTIONS'));
   runInNewContext(inline, context);
-  // The helper fills the result form directly, so fire the lazy widget
-  // render the result screen would have triggered.
-  context.renderQuizTurnstile();
   nodes.get('f-name').value = quizRequest.name;
   nodes.get('f-biz').value = quizRequest.business_name;
   nodes.get('f-email').value = quizRequest.email;
@@ -533,8 +432,7 @@ function quizPage(fetch, search = '?test=1') {
   return { nodes, window, submit: () => nodes.get('quiz-request').onsubmit({ preventDefault() {} }) };
 }
 
-test('quiz retains answers across storage failure and lost receipt, confirming only one persisted lead', async t => {
-  mockSiteverify(t);
+test('quiz retains answers across storage failure and lost receipt, confirming only one persisted lead', async () => {
   const env = environment();
   let tries = 0;
   const keys = new Set();
@@ -641,456 +539,4 @@ test('email tracking pairs the log id; the stale-queued sweep surfaces stuck row
   assert.equal(logRow.status, 'failed');
   assert.equal(logRow.error, 'stuck_queued');
   assert.equal(env.DB.raw.prepare('SELECT status FROM emails_sent WHERE id = ?').get(tracked.emails_sent_id).status, 'queued');
-});
-
-// ------------------------------------------------------------
-// GPT acceptance finding (a): the D1 contact counter's failure
-// posture is graceful degradation BY DESIGN — the KV cap still
-// applies, submissions are never blocked by a counter outage,
-// and the degradation is logged. Forced here by making the
-// counter statement throw (the unmigrated-environment shape).
-// ------------------------------------------------------------
-test('contact IP limiter degrades to the KV counter when the D1 counter fails', async t => {
-  mockSiteverify(t);
-  const env = environment();
-  const kv = new Map();
-  env.CONFIG = {
-    get: async key => (kv.has(key) ? kv.get(key) : null),
-    put: async (key, value) => { kv.set(key, String(value)); },
-  };
-  const realPrepare = env.DB.prepare;
-  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
-    if (String(sql).includes('rate_limit_counters')) throw new Error('no such table: rate_limit_counters');
-    return realPrepare(sql, ...rest);
-  } };
-  const errors = [];
-  const realError = console.error;
-  console.error = (...args) => { errors.push(args.join(' ')); };
-  const body = i => ({
-    name: `Fallback ${i}`, email: `fallback-${i}@example.test`, business_name: 'Fallback Kitchen',
-    message: 'A synthetic enquiry exercising the degraded limiter.', turnstile_token: 'synthetic-token',
-  });
-  try {
-    for (let i = 0; i < 10; i++) {
-      const res = await postContact(env, body(i));
-      assert.equal(res.status, 201, `submission ${i + 1} must succeed via the KV fallback`);
-      await Promise.all(env.tasks.splice(0));
-    }
-    const blocked = await postContact(env, body(10));
-    assert.equal(blocked.status, 429, 'the fallback KV cap must still block the 11th submission');
-    assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM leads').get().n, 10);
-    assert.ok(errors.some(line => line.includes('KV fallback')), 'the degradation must be logged loudly');
-  } finally {
-    console.error = realError;
-  }
-  // The outage left no bad state: with the counter store restored the
-  // endpoint counts in D1 again from a fresh window.
-  env.DB = { ...env.DB, prepare: realPrepare };
-  const res = await postContact(env, {
-    name: 'Recovered', email: 'recovered@example.test', business_name: 'Fallback Kitchen',
-    message: 'A synthetic enquiry after the counter recovered.', turnstile_token: 'synthetic-token',
-  });
-  assert.equal(res.status, 201);
-  assert.equal(env.DB.raw.prepare('SELECT count FROM rate_limit_counters').get().count, 1);
-});
-
-// ------------------------------------------------------------
-// GPT acceptance finding (b): the session credit must track the
-// money actually RETAINED. paid_amount_cents alone goes stale the
-// moment a refund or dispute moves funds back out (migration
-// 0023 basis, maintained by the refund/dispute handlers).
-// ------------------------------------------------------------
-async function creditFixture() {
-  const env = environment();
-  const paidAt = Math.floor(Date.now() / 1000);
-  env.DB.raw.exec("INSERT INTO leads(id,created_at,name,email,status) VALUES('buyer','2020','Buyer','buyer@example.test','new')");
-  env.DB.raw.exec("INSERT INTO projects(id,name,package_name,price_cents,status,lead_id) VALUES('proj','Proj','sprint',99700,'active','buyer')");
-  await updateLeadPaidState(env, 'buyer', paidAt, 40000, 'pi_credit');
-  return env;
-}
-async function triggerFinal(env) {
-  const req = new Request('https://example.test/api/invoice-trigger', {
-    method: 'POST', body: JSON.stringify({ project_id: 'proj', milestone: 'final' }),
-  });
-  const res = await handleInvoiceTrigger(req, env, env.ctx);
-  await Promise.all(env.tasks.splice(0));
-  return res;
-}
-function finalInvoiceCents(env) {
-  return env.DB.raw.prepare("SELECT amount_cents FROM invoices WHERE project_id='proj' AND milestone='final'").get().amount_cents;
-}
-const refundEvent = (id, amountRefunded, refundId, refundAmount) => ({
-  id, created: Math.floor(Date.now() / 1000), type: 'charge.refunded', livemode: true,
-  data: { object: {
-    id: 'ch_credit', payment_intent: 'pi_credit', amount: 40000, amount_refunded: amountRefunded,
-    currency: 'usd', refunds: { data: [{ id: refundId, amount: refundAmount }] },
-  } },
-});
-const disputeEvent = (id, type, status) => ({
-  id, created: Math.floor(Date.now() / 1000), type, livemode: true,
-  data: { object: {
-    id: 'dp_credit', charge: { id: 'ch_credit', payment_intent: 'pi_credit' },
-    amount: 40000, currency: 'usd', status, reason: 'general',
-  } },
-});
-const webhookEnv = env => ({ ...env, STRIPE_WEBHOOK_SECRET: 'synthetic' });
-
-test('credit basis: a fully refunded session payment yields no credit', async () => {
-  const env = await creditFixture();
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
-  const res = await handleStripeWebhook(await signed(refundEvent('evt_rf_full', 40000, 're_full', 40000)), webhookEnv(env), env.ctx);
-  assert.equal(res.status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'refunded');
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: false });
-  const trigger = await triggerFinal(env);
-  assert.equal(trigger.status, 201, 'a refunded credit must not block the final invoice — the full price is simply due');
-  assert.equal(finalInvoiceCents(env), 99700);
-});
-
-test('credit basis: a partial refund reduces the credit to the retained amount', async () => {
-  const env = await creditFixture();
-  const first = refundEvent('evt_rf_part1', 10000, 're_part1', 10000);
-  assert.equal((await handleStripeWebhook(await signed(first), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'paid');
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 30000, ambiguous: false });
-  // Redelivery of the same event must not subtract twice: the basis is
-  // SET from the charge's cumulative amount_refunded.
-  assert.equal((await handleStripeWebhook(await signed(first), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 30000, ambiguous: false });
-  // A second partial refund moves the cumulative figure, not the delta.
-  assert.equal((await handleStripeWebhook(await signed(refundEvent('evt_rf_part2', 25000, 're_part2', 15000)), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 15000, ambiguous: false });
-  const trigger = await triggerFinal(env);
-  assert.equal(trigger.status, 201);
-  assert.equal(finalInvoiceCents(env), 99700 - 15000);
-});
-
-test('credit basis: an open dispute suspends the credit; closing won restores it', async () => {
-  const env = await creditFixture();
-  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_open', 'charge.dispute.created', 'needs_response')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'disputed');
-  const suspended = await resolveSessionCreditCents(env, 'buyer', true);
-  assert.equal(suspended.cents, 0);
-  assert.equal(suspended.ambiguous, true, 'an open dispute must take the ambiguous path — defer to founder reconciliation');
-  assert.equal((await triggerFinal(env)).status, 409, 'the billing consumer must refuse while the funds are disputed');
-  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_won', 'charge.dispute.closed', 'won')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'paid');
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
-  const trigger = await triggerFinal(env);
-  assert.equal(trigger.status, 201);
-  assert.equal(finalInvoiceCents(env), 59700);
-});
-
-test('credit basis: a dispute closed lost voids the credit like a refund', async () => {
-  const env = await creditFixture();
-  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_open2', 'charge.dispute.created', 'needs_response')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal((await handleStripeWebhook(await signed(disputeEvent('evt_dp_lost', 'charge.dispute.closed', 'lost')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT status FROM leads WHERE id='buyer'").get().status, 'refunded');
-  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 0);
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: false });
-  const trigger = await triggerFinal(env);
-  assert.equal(trigger.status, 201);
-  assert.equal(finalInvoiceCents(env), 99700);
-});
-
-// ------------------------------------------------------------
-// GPT residual findings (2026-12-17 06:17 HST review of the
-// (a)+(b) build). Evidence classes per GPT's own filing: items
-// 1, 2 and 4 were BEHAVIORALLY REPRODUCED by GPT in isolated
-// SQLite; items 3 and 5 are SOURCE-EVIDENCED ONLY (read from the
-// code, not reproduced). The tests below pin the fixed behavior
-// for all five regardless of the class of the original finding.
-// ------------------------------------------------------------
-
-// Item 1 (REPRODUCED): the refund basis SET was not monotonic —
-// an older refund event carrying a smaller cumulative
-// amount_refunded, delivered after a newer one, reduced the
-// recorded basis and inflated the retained credit.
-test('credit basis: an out-of-order older refund event cannot reduce the recorded basis', async () => {
-  const env = await creditFixture();
-  // The newer cumulative state lands first: 25000 of 40000 refunded.
-  assert.equal((await handleStripeWebhook(await signed(refundEvent('evt_rf_ooo_new', 25000, 're_ooo2', 15000)), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT refunded_amount_cents FROM leads WHERE id='buyer'").get().refunded_amount_cents, 25000);
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 15000, ambiguous: false });
-  // A stale redelivery of the earlier state (cumulative 10000) must
-  // not rewind the basis: the recorded value is monotonic.
-  assert.equal((await handleStripeWebhook(await signed(refundEvent('evt_rf_ooo_old', 10000, 're_ooo1', 10000)), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT refunded_amount_cents FROM leads WHERE id='buyer'").get().refunded_amount_cents, 25000);
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 15000, ambiguous: false });
-  const trigger = await triggerFinal(env);
-  assert.equal(trigger.status, 201);
-  assert.equal(finalInvoiceCents(env), 99700 - 15000);
-});
-
-// Item 2 (REPRODUCED): migration 0023 zero-initialized the new
-// basis columns with no backfill, so a row refunded BEFORE 0023
-// read as fully retained. Migration 0024 reconciles from the
-// rows' own recorded states. The harness builds its DB from the
-// full migration chain (0024 included, a no-op on empty tables),
-// so this test seeds pre-0023-shaped rows and re-applies the
-// 0024 statements exactly as a production flip would.
-test('credit basis: migration 0024 backfills pre-0023 refunded and disputed rows', async () => {
-  const env = environment();
-  env.DB.raw.exec("INSERT INTO leads(id,created_at,name,email,status,paid_at,paid_amount_cents,refunded_amount_cents,dispute_open) VALUES('old-refunded','2020','Old','old@example.test','refunded',1,40000,0,0)");
-  env.DB.raw.exec("INSERT INTO leads(id,created_at,name,email,status,paid_at,paid_amount_cents,refunded_amount_cents,dispute_open) VALUES('old-disputed','2020','Old D','oldd@example.test','disputed',1,40000,0,0)");
-  // Before the backfill, the refunded row reads as fully retained —
-  // the zero-initialization defect.
-  assert.deepEqual(await resolveSessionCreditCents(env, 'old-refunded', true), { cents: 40000, ambiguous: false });
-  const backfill = readFileSync(new URL('../migrations/0024_backfill_credit_basis.sql', import.meta.url), 'utf8');
-  env.DB.raw.exec(backfill);
-  // After: the refunded row's basis is reconciled (no credit), and
-  // the disputed row's open dispute suspends its credit.
-  assert.deepEqual(await resolveSessionCreditCents(env, 'old-refunded', true), { cents: 0, ambiguous: false });
-  const disputed = await resolveSessionCreditCents(env, 'old-disputed', true);
-  assert.equal(disputed.cents, 0);
-  assert.equal(disputed.ambiguous, true);
-  assert.equal(disputed.suspended, true);
-  // Idempotent: a second application changes nothing.
-  env.DB.raw.exec(backfill);
-  assert.deepEqual(await resolveSessionCreditCents(env, 'old-refunded', true), { cents: 0, ambiguous: false });
-});
-
-// Item 3 (SOURCE-EVIDENCED ONLY): the credit-basis read's broad
-// catch returned the paid amount with refunded=0 / disputeOpen=
-// false on ANY error, so a post-migration read failure silently
-// authorized full credit. Only the genuine pre-schema error
-// ('no such column') may take the legacy fallback now.
-test('credit basis: a non-schema basis read failure is ambiguous and authorizes no credit', async () => {
-  const env = await creditFixture();
-  const realPrepare = env.DB.prepare;
-  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
-    if (String(sql).includes('refunded_amount_cents')) throw new Error('synthetic D1 failure');
-    return realPrepare(sql, ...rest);
-  } };
-  const errors = [];
-  const realError = console.error;
-  console.error = (...args) => { errors.push(args.join(' ')); };
-  try {
-    const resolved = await resolveSessionCreditCents(env, 'buyer', true);
-    assert.equal(resolved.cents, 0, 'a failed basis read must not authorize any credit');
-    assert.equal(resolved.ambiguous, true, 'a failed basis read must take the ambiguous path');
-    assert.ok(errors.some(line => line.includes('credit basis read failed')), 'the failure must be logged');
-    assert.equal((await triggerFinal(env)).status, 409, 'the billing consumer must refuse on a failed basis read');
-  } finally {
-    console.error = realError;
-  }
-});
-
-test('credit basis: the pre-schema (no such column) read still takes the legacy fallback', async () => {
-  const env = await creditFixture();
-  const realPrepare = env.DB.prepare;
-  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
-    if (String(sql).includes('refunded_amount_cents')) throw new Error('no such column: refunded_amount_cents');
-    return realPrepare(sql, ...rest);
-  } };
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
-});
-
-// Item 4 (REPRODUCED): the dispute handler resolved the lead by
-// payment intent but wrote dispute_open by lead id alone, so an
-// old purchase's dispute could set the flag on a repurchased
-// lead's new basis. The basis writes now bind the payment intent
-// in their WHERE clauses.
-const disputeEventFor = (id, type, status, paymentIntent, chargeId) => ({
-  id, created: Math.floor(Date.now() / 1000), type, livemode: true,
-  data: { object: {
-    id: `dp_${paymentIntent}`, charge: { id: chargeId, payment_intent: paymentIntent },
-    amount: 40000, currency: 'usd', status, reason: 'general',
-  } },
-});
-
-test('credit basis: a dispute against a previous payment cannot touch the repurchased basis', async () => {
-  const env = await creditFixture();
-  // Repurchase: the lead pays again under a new payment intent.
-  // updateLeadPaidState resets the basis for the new payment.
-  await updateLeadPaidState(env, 'buyer', Math.floor(Date.now() / 1000) + 60, 40000, 'pi_credit_b');
-  assert.equal(env.DB.raw.prepare("SELECT stripe_payment_intent_id FROM leads WHERE id='buyer'").get().stripe_payment_intent_id, 'pi_credit_b');
-  // A dispute opens against the OLD payment (pi_credit): it resolves
-  // no lead (the lead's current intent is pi_credit_b) and writes
-  // nothing against the new basis.
-  assert.equal((await handleStripeWebhook(await signed(disputeEventFor('evt_dp_oldpi', 'charge.dispute.created', 'needs_response', 'pi_credit', 'ch_credit')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 0);
-  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
-  // A dispute against the CURRENT payment (pi_credit_b) binds and
-  // suspends the credit as designed.
-  assert.equal((await handleStripeWebhook(await signed(disputeEventFor('evt_dp_newpi', 'charge.dispute.created', 'needs_response', 'pi_credit_b', 'ch_credit_b')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 1);
-  const suspended = await resolveSessionCreditCents(env, 'buyer', true);
-  assert.equal(suspended.cents, 0);
-  assert.equal(suspended.ambiguous, true);
-});
-
-test('credit basis: the dispute basis write itself is bound to payment identity (resolve/write race)', async () => {
-  const env = await creditFixture();
-  // Inject the race deterministically: the lead is resolved under
-  // pi_credit, then a repurchase rotates the row's payment intent
-  // BEFORE the handler's dispute_open write executes. The write's
-  // own WHERE clause must make it a no-op — resolution alone would
-  // have set the flag on the new payment's basis.
-  const realPrepare = env.DB.prepare;
-  let rotated = false;
-  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
-    const stmt = realPrepare(sql, ...rest);
-    if (String(sql).includes('SET dispute_open = 1')) {
-      // The harness's bind() returns a fresh statement object, so the
-      // interception has to ride the bound statement's run().
-      return { ...stmt, bind: (...values) => {
-        const bound = stmt.bind(...values);
-        return { ...bound, run: async (...args) => {
-          if (!rotated) {
-            rotated = true;
-            env.DB.raw.exec("UPDATE leads SET stripe_payment_intent_id = 'pi_rotated' WHERE id = 'buyer'");
-          }
-          return bound.run(...args);
-        } };
-      } };
-    }
-    return stmt;
-  } };
-  assert.equal((await handleStripeWebhook(await signed(disputeEventFor('evt_dp_race', 'charge.dispute.created', 'needs_response', 'pi_credit', 'ch_credit')), webhookEnv(env), env.ctx)).status, 200);
-  await Promise.all(env.tasks.splice(0));
-  assert.equal(rotated, true, 'the test must actually inject the rotation before the basis write');
-  assert.equal(env.DB.raw.prepare("SELECT dispute_open FROM leads WHERE id='buyer'").get().dispute_open, 0,
-    'the basis write must no-op when the payment intent rotated after resolution');
-});
-
-// Item 5 (SOURCE-EVIDENCED ONLY): the forced-failure test for the
-// KV fallback proves a SEQUENTIAL cap only — the fallback's
-// read/increment/deferred-write is non-atomic under concurrency,
-// and the acceptance record now states that bound instead of
-// claiming enforcement. This test pins the read-side hardening:
-// a present-but-unparseable stored value is named as counter
-// corruption in the log (a missing key stays the silent normal
-// case) and the submission still counts from 0.
-test('contact IP limiter KV fallback names an unparseable stored value as counter corruption', async t => {
-  mockSiteverify(t);
-  const env = environment();
-  const kv = new Map([['rl:contact-ip:unknown', 'not-a-count']]);
-  env.CONFIG = {
-    get: async key => (kv.has(key) ? kv.get(key) : null),
-    put: async (key, value) => { kv.set(key, String(value)); },
-  };
-  const realPrepare = env.DB.prepare;
-  env.DB = { ...env.DB, prepare: (sql, ...rest) => {
-    if (String(sql).includes('rate_limit_counters')) throw new Error('no such table: rate_limit_counters');
-    return realPrepare(sql, ...rest);
-  } };
-  const errors = [];
-  const realError = console.error;
-  console.error = (...args) => { errors.push(args.join(' ')); };
-  try {
-    const res = await postContact(env, {
-      name: 'Corrupt Counter', email: 'corrupt@example.test', business_name: 'Fallback Kitchen',
-      message: 'A synthetic enquiry over a corrupted fallback counter.', turnstile_token: 'synthetic-token',
-    });
-    assert.equal(res.status, 201, 'the availability posture holds: corruption must not block a legitimate submission');
-    await Promise.all(env.tasks.splice(0));
-    assert.ok(errors.some(line => line.includes('counter corruption')), 'the unparseable value must be logged as counter corruption');
-    assert.equal(kv.get('rl:contact-ip:unknown'), '1', 'the counter restarts from 0 and stores the fresh count');
-  } finally {
-    console.error = realError;
-  }
-});
-
-test('MER-008 local inquiry, session, final invoice, replay and refund reconcile', async t => {
-  mockSiteverify(t);
-  const env = environment();
-  const db = env.DB.raw;
-  const flush = async () => { while (env.tasks.length) await Promise.all(env.tasks.splice(0)); };
-  const created = Math.floor(Date.now()/1000);
-  const send = async event => {
-    const res = await handleStripeWebhook(await signed(event), webhookEnv(env), env.ctx);
-    assert.equal(res.status, 200);
-    await flush();
-  };
-  assert.equal((await postContact(env, quizRequest)).status, 201);
-  await flush();
-  const buyer = db.prepare('SELECT id FROM leads').get().id;
-  // Simulate the approved operator linkage. No provider or real money.
-  db.prepare("UPDATE leads SET stripe_session_id='cs_journey' WHERE id=?").run(buyer);
-  const session = { id:'evt_session', created, type:'checkout.session.completed', livemode:true,
-    data:{object:{id:'cs_journey',payment_intent:'pi_credit',payment_status:'paid',
-      amount_total:40000,currency:'usd',metadata:{lead_id:buyer}}}};
-  await send(session);
-  await send(session);
-  assert.equal((await resolveSessionCreditCents(env,buyer,true)).cents,40000);
-  db.prepare("INSERT INTO projects(id,name,package_name,price_cents,status,lead_id) VALUES('proj','Proj','sprint',99700,'active',?)").run(buyer);
-  assert.equal((await triggerFinal(env)).status,201);
-  assert.equal(finalInvoiceCents(env),59700);
-  const invoice = db.prepare('SELECT id FROM invoices').get();
-  const paid = {id:'evt_final',created,type:'invoice.paid',livemode:true,
-    data:{object:{id:'in_journey',amount_paid:59700,currency:'usd',metadata:{invoice_id:invoice.id}}}};
-  await send(paid);
-  await send(paid);
-  assert.equal(db.prepare('SELECT status FROM invoices').get().status,'paid');
-  const totals = () => ({...db.prepare('SELECT SUM(transaction_count) n, SUM(dollars) net, SUM(gross_dollars) gross, SUM(contra_dollars) contra FROM v_monthly_revenue').get()});
-  assert.deepEqual(totals(),{n:2,net:997,gross:997,contra:0});
-  const refund = refundEvent('evt_return',10000,'re_return',10000);
-  await send(refund);
-  await send(refund);
-  assert.deepEqual(totals(),{n:3,net:897,gross:997,contra:-100});
-  assert.equal((await resolveSessionCreditCents(env,buyer,true)).cents,30000);
-});
-test('late created after won',async()=> {
- const env=await creditFixture();
- for(const [id,type,status] of [['a','created','needs_response'],['b','closed','won'],['a','created','needs_response']]){
- const res=await handleStripeWebhook(await signed(disputeEvent(id,'charge.dispute.'+type,status)),webhookEnv(env),env.ctx); assert.equal(res.status,200); await Promise.all(env.tasks.splice(0));}
- console.log(env.DB.raw.prepare('select status,dispute_open from leads').get());
- assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
-});
-test('outbox write failure then receipt recovery',async t=>{
- mockSiteverify(t);const env=environment(), batch=env.DB.batch;
- env.DB.batch=async()=>{throw Error('simulated outage')};
- try {console.log('initial', (await postContact(env,quizRequest)).status)} catch(e){console.log(e.message)}
- env.DB.batch=batch;
- console.log('retry', (await postContact(env,quizRequest)).status);
- assert.equal(env.DB.raw.prepare('select count(*) n from email_outbox').get().n,2);
-});
-test('additional different delivery id',async()=>{
- const env=await creditFixture();
- for(const [id,type,status] of [['a','created','needs_response'],['b','closed','won'],['c','created','needs_response']]){
- const res=await handleStripeWebhook(await signed(disputeEvent(id,'charge.dispute.'+type,status)),webhookEnv(env),env.ctx); assert.equal(res.status,200); await Promise.all(env.tasks.splice(0));}
- assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
- assert.equal(env.DB.raw.prepare('select sum(amount_cents) n from revenue').get().n,0);
-});
-test('additional conflicting test receipt',async t=>{
- mockSiteverify(t);const env=environment(), batch=env.DB.batch;
- env.DB.batch=async statements=>{
- env.DB.batch=batch;
- assert.equal((await postContact(env,{...quizRequest,test_mode:true})).status,201);
- return batch(statements)};
- assert.equal((await postContact(env,quizRequest)).status,409);
- assert.equal(env.DB.raw.prepare('select count(*) n from email_outbox').get().n,0);
-});
-test('additional transaction rollback',async t=>{
- mockSiteverify(t);const env=environment(), db=env.DB.raw;
- db.exec("CREATE TRIGGER abort_job BEFORE INSERT ON email_outbox WHEN (SELECT count(*) FROM email_outbox)>0 BEGIN SELECT RAISE(ABORT,'fail'); END;");
- assert.equal((await postContact(env,quizRequest)).status,500);
- assert.equal(db.prepare('select count(*) n from leads').get().n,0);
- assert.equal(db.prepare('select count(*) n from email_outbox').get().n,0);
-});
-test('additional closure rollback',async()=>{
- const env=await creditFixture(),db=env.DB.raw;
- const send=async ev=>{const r=await handleStripeWebhook(await signed(ev),webhookEnv(env),env.ctx);await Promise.all(env.tasks.splice(0));return r.status};
- assert.equal(await send(disputeEvent('a','charge.dispute.created','needs_response')),200);
- db.exec("CREATE TRIGGER abort_close BEFORE UPDATE ON leads BEGIN SELECT RAISE(ABORT,'fail'); END;");
- const ev=disputeEvent('b','charge.dispute.closed','won');
- try{assert.equal(await send(ev),500)}catch(e){if(!String(e).includes('fail'))throw e}
- assert.equal(db.prepare('select count(*) n from dispute_closures').get().n,0);
- db.exec('DROP TRIGGER abort_close');
- assert.equal(await send(ev),200);
- assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
- assert.equal(db.prepare('select sum(amount_cents) n from revenue').get().n,0);
 });

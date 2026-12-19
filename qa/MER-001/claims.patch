@@ -1,0 +1,614 @@
+diff --git a/pivot-site/public/alternatives.html b/pivot-site/public/alternatives.html
+index 60b2b82..43ab9a6 100644
+--- a/pivot-site/public/alternatives.html
++++ b/pivot-site/public/alternatives.html
+@@ -4,10 +4,10 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Alternatives: DIY Builders vs Agencies vs Sofrito Studio</title>
+-    <meta name="description" content="Compare your options for a food business website: DIY builders, traditional agencies, and the $997 Sofrito Studio sprint — launched within two business days of direction lock, owned outright.">
++    <meta name="description" content="Compare your options for a food business website: DIY builders, traditional agencies, and the $997 Sofrito Studio sprint — launched within two business days of written direction approval, owned outright.">
+     <link rel="canonical" href="https://sofritostudio.com/alternatives">
+     <meta property="og:title" content="Alternatives: DIY Builders vs Agencies vs Sofrito Studio">
+-    <meta property="og:description" content="Compare your options for a food business website: DIY builders, traditional agencies, and the $997 Sofrito Studio sprint — launched within two business days of direction lock, owned outright.">
++    <meta property="og:description" content="Compare your options for a food business website: DIY builders, traditional agencies, and the $997 Sofrito Studio sprint — launched within two business days of written direction approval, owned outright.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/alternatives">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+@@ -35,7 +35,7 @@
+                 "@id": "https://sofritostudio.com/alternatives#service",
+                 "name": "Food Business Website Sprint",
+                 "serviceType": "Fixed-price website design alternative to DIY builders and agencies",
+-                "description": "A complete brand and one-page website for independent food businesses. $997 flat, built and launched within two business days of direction lock. An alternative to DIY website builders that eat your weekends and traditional agencies that typically charge $5,000\u2013$15,000+. You own everything outright.",
++                "description": "A complete brand and one-page website for independent food businesses. $997 flat, built and launched within two business days of written direction approval. An alternative to DIY website builders that eat your weekends and traditional agencies that typically charge $5,000\u2013$15,000+. You own everything outright.",
+                 "provider": { "@id": "https://sofritostudio.com/#business" },
+                 "offers": {
+                     "@type": "Offer",
+@@ -54,7 +54,7 @@
+                         "name": "Should I build my restaurant website myself with Wix or Squarespace?",
+                         "acceptedAnswer": {
+                             "@type": "Answer",
+-                            "text": "You can \u2014 but it costs weekends, not dollars. DIY requires your time for setup and maintenance; completion time varies, and templates don’t always fit a food business out of the box. A $997 sprint hands you a finished site within two business days of written direction lock, and you own it outright."
++                            "text": "You can \u2014 but it costs weekends, not dollars. DIY requires your time for setup and maintenance; completion time varies, and templates don’t always fit a food business out of the box. A $997 sprint hands you a finished site within two business days of written direction approval, and you own it outright."
+                         }
+                     },
+                     {
+@@ -62,7 +62,7 @@
+                         "name": "How much does a traditional agency charge for a restaurant website?",
+                         "acceptedAnswer": {
+                             "@type": "Answer",
+-                            "text": "Typically $5,000 to $25,000+, with timelines measured in weeks or months. Agencies sell process; for a one-page food business site, that process is overhead. The $997 sprint delivers brand identity and a one-page website within two business days of direction lock."
++                            "text": "Typically $5,000 to $25,000+, with timelines measured in weeks or months. Agencies sell process; for a one-page food business site, that process is overhead. The $997 sprint delivers brand identity and a one-page website within two business days of written direction approval."
+                         }
+                     },
+                     {
+@@ -138,7 +138,7 @@
+                         <td class="py-3 pr-4 font-bold text-white">Timeline</td>
+                         <td class="py-3 pr-4">Your own time, on your own schedule*</td>
+                         <td class="py-3 pr-4">Weeks to months</td>
+-                        <td class="py-3 font-bold text-white">Two business days from direction lock</td>
++                        <td class="py-3 font-bold text-white">Within two business days of written direction approval</td>
+                     </tr>
+                     <tr class="border-b border-white/5">
+                         <td class="py-3 pr-4 font-bold text-white">Design</td>
+@@ -183,7 +183,7 @@
+                     <div class="p-4 border-b border-white/5">
+                         <p class="text-[10px] font-bold tracking-widest uppercase text-zinc-500 mb-2.5">Timeline</p>
+                         <div class="grid grid-cols-2 gap-3">
+-                            <p class="text-zinc-300 leading-relaxed font-bold text-white">Two business days from direction lock</p>
++                            <p class="text-zinc-300 leading-relaxed font-bold text-white">Within two business days of written direction approval</p>
+                             <p class="text-zinc-400 leading-relaxed" data-alt-cmp-cell="timeline">Your own time, on your own schedule*</p>
+                         </div>
+                     </div>
+@@ -228,7 +228,7 @@
+             <div class="mt-8 space-y-4">
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">Should I just build it myself with Wix or Squarespace?</summary>
+-                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">You can — but it costs weekends, not just dollars. DIY requires your time for setup and maintenance, and completion time varies. A $997 sprint hands you a finished site within two business days of written direction lock, and you own it outright.</p>
++                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">You can — but it costs weekends, not just dollars. DIY requires your time for setup and maintenance, and completion time varies. A $997 sprint hands you a finished site within two business days of written direction approval, and you own it outright.</p>
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">What do agencies charge for this?</summary>
+@@ -247,7 +247,7 @@
+ 
+         <section aria-label="Get started" class="mt-16 rounded-2xl border border-orange-500/20 bg-orange-500/[0.05] p-8 text-center">
+             <h2 class="font-serif text-3xl font-bold tracking-tight text-white">Skip the trade-offs.</h2>
+-            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction lock.</p>
++            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction approval.</p>
+             <div class="mt-8">
+                 <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session now</a>
+                 <p class="mt-3 text-sm text-zinc-500">$400, credited in full toward your $997 sprint when you start within 30 days of your session.</p>
+diff --git a/pivot-site/public/cottage-food-brand-identity.html b/pivot-site/public/cottage-food-brand-identity.html
+index 46ac119..c89874b 100644
+--- a/pivot-site/public/cottage-food-brand-identity.html
++++ b/pivot-site/public/cottage-food-brand-identity.html
+@@ -4,10 +4,10 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Cottage Food Brand Identity & Websites | Sofrito Studio</title>
+-    <meta name="description" content="Brand identity and one-page website for cottage food brands, sauce makers, and packaged goods: $997 flat, launched within two business days of written direction lock.">
++    <meta name="description" content="Brand identity and one-page website for cottage food brands, sauce makers, and packaged goods: $997 flat, launched within two business days of written direction approval.">
+     <link rel="canonical" href="https://sofritostudio.com/cottage-food-brand-identity">
+     <meta property="og:title" content="Cottage Food Brand Identity & Websites | Sofrito Studio">
+-    <meta property="og:description" content="Brand identity and one-page website for cottage food brands, sauce makers, and packaged goods: $997 flat, launched within two business days of written direction lock.">
++    <meta property="og:description" content="Brand identity and one-page website for cottage food brands, sauce makers, and packaged goods: $997 flat, launched within two business days of written direction approval.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/cottage-food-brand-identity">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+@@ -35,7 +35,7 @@
+                 "@id": "https://sofritostudio.com/cottage-food-brand-identity#service",
+                 "name": "Cottage Food Brand Identity Sprint",
+                 "serviceType": "Brand identity and one-page website for cottage food and packaged food brands",
+-                "description": "A complete brand identity and one-page website for cottage food businesses, sauce makers, and packaged food brands. $997 flat, built and launched within two business days of direction lock. Includes logo and brand identity, mobile-first one-page site with product lineup and wholesale inquiry flow, 30 days of post-launch support, and two refinement rounds. You own everything outright.",
++                "description": "A complete brand identity and one-page website for cottage food businesses, sauce makers, and packaged food brands. $997 flat, built and launched within two business days of written direction approval. Includes logo and brand identity, mobile-first one-page site with product lineup and wholesale inquiry flow, 30 days of post-launch support, and two refinement rounds. You own everything outright.",
+                 "provider": { "@id": "https://sofritostudio.com/#business" },
+                 "offers": {
+                     "@type": "Offer",
+@@ -62,7 +62,7 @@
+                         "name": "How long does it take to brand a cottage food business?",
+                         "acceptedAnswer": {
+                             "@type": "Answer",
+-                            "text": "Within two business days of written direction lock. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch from there."
++                            "text": "Within two business days of written direction approval. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch from there."
+                         }
+                     },
+                     {
+@@ -116,7 +116,7 @@
+     <main class="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+         <p class="mb-3 text-xs font-bold uppercase tracking-widest text-orange-500">Cottage Food & Packaged Brands</p>
+         <h1 class="font-serif text-4xl font-bold tracking-tight text-white sm:text-5xl">Look like the brand the shelf deserves.</h1>
+-        <p class="mt-6 text-lg leading-relaxed text-zinc-400">A complete brand identity and one-page website for your packaged food brand: <strong class="text-white">$997 flat</strong>, launched within <strong class="text-white">two business days</strong> of direction lock. Product lineup, your story, wholesale inquiries — one page, built for mobile. You own everything outright.</p>
++        <p class="mt-6 text-lg leading-relaxed text-zinc-400">A complete brand identity and one-page website for your packaged food brand: <strong class="text-white">$997 flat</strong>, launched within <strong class="text-white">two business days</strong> of written direction approval. Product lineup, your story, wholesale inquiries — one page, built for mobile. You own everything outright.</p>
+ 
+         <div class="mt-10">
+             <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session</a>
+@@ -159,7 +159,7 @@
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">03</span>
+-                    <div><h3 class="font-bold text-white">48-hour turnaround</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved in writing, then we build and launch within two business days.</p></div>
++                    <div><h3 class="font-bold text-white">Build and launch</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved in writing, then we build and launch within two business days of written direction approval.</p></div>
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">04</span>
+@@ -177,7 +177,7 @@
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">How long does it take?</summary>
+-                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction lock. Session sets the direction, you approve it, we build and launch.</p>
++                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction approval. Session sets the direction, you approve it, we build and launch.</p>
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">I'm at farmers markets. Is a brand worth it?</summary>
+@@ -196,7 +196,7 @@
+ 
+         <section aria-label="Get started" class="mt-16 rounded-2xl border border-orange-500/20 bg-orange-500/[0.05] p-8 text-center">
+             <h2 class="font-serif text-3xl font-bold tracking-tight text-white">Ready when you are.</h2>
+-            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction lock.</p>
++            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction approval.</p>
+             <div class="mt-8">
+                 <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session now</a>
+                 <p class="mt-3 text-sm text-zinc-500">$400, credited in full toward your $997 sprint when you start within 30 days of your session.</p>
+diff --git a/pivot-site/public/demos/cocina-de-fuego.html b/pivot-site/public/demos/cocina-de-fuego.html
+index 52a1c7c..b90a74b 100644
+--- a/pivot-site/public/demos/cocina-de-fuego.html
++++ b/pivot-site/public/demos/cocina-de-fuego.html
+@@ -4,16 +4,16 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Cocina de Fuego — Demo Sprint Blueprint | Sofrito Studio</title>
+-    <meta name="description" content="Demo sprint blueprint: identity and one-page website for an island-cuisine restaurant — menu, visit section, and reservation and catering calls to action. Built by Sofrito Studio in 48 hours.">
++    <meta name="description" content="Demo sprint blueprint: identity and one-page website for an island-cuisine restaurant — menu, visit section, and reservation and catering calls to action. Sofrito Studio launches your site within two business days of written direction approval.">
+     <link rel="canonical" href="https://sofritostudio.com/demos/cocina-de-fuego">
+     <meta property="og:title" content="Cocina de Fuego — Demo Sprint Blueprint | Sofrito Studio">
+-    <meta property="og:description" content="Demo sprint blueprint: identity and one-page website for an island-cuisine restaurant — menu, visit section, and reservation and catering calls to action. Built by Sofrito Studio in 48 hours.">
++    <meta property="og:description" content="Demo sprint blueprint: identity and one-page website for an island-cuisine restaurant — menu, visit section, and reservation and catering calls to action. Sofrito Studio launches your site within two business days of written direction approval.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/demos/cocina-de-fuego">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+     <meta name="twitter:card" content="summary">
+     <meta name="twitter:title" content="Cocina de Fuego — Demo Sprint Blueprint | Sofrito Studio">
+-    <meta name="twitter:description" content="Demo sprint blueprint: identity + site for an island-cuisine restaurant. Built by Sofrito Studio in 48 hours.">
++    <meta name="twitter:description" content="Demo sprint blueprint: identity + site for an island-cuisine restaurant. Sofrito Studio launches your site within two business days of written direction approval.">
+     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+     <meta name="theme-color" content="#0e1526">
+     <link rel="preload" as="font" type="font/woff2" href="/fonts/fraunces-variable.woff2" crossorigin>
+diff --git a/pivot-site/public/demos/mamas-sofrito.html b/pivot-site/public/demos/mamas-sofrito.html
+index c47a412..fcb55c8 100644
+--- a/pivot-site/public/demos/mamas-sofrito.html
++++ b/pivot-site/public/demos/mamas-sofrito.html
+@@ -4,16 +4,16 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Mama&rsquo;s Sofrito — Demo Sprint Blueprint | Sofrito Studio</title>
+-    <meta name="description" content="Demo sprint blueprint: brand identity suite and one-page product showcase for a small-batch sauce brand — products, wholesale information, sample store list. Built by Sofrito Studio in 48 hours.">
++    <meta name="description" content="Demo sprint blueprint: brand identity suite and one-page product showcase for a small-batch sauce brand — products, wholesale information, sample store list. Sofrito Studio launches your site within two business days of written direction approval.">
+     <link rel="canonical" href="https://sofritostudio.com/demos/mamas-sofrito">
+     <meta property="og:title" content="Mama&rsquo;s Sofrito — Demo Sprint Blueprint | Sofrito Studio">
+-    <meta property="og:description" content="Demo sprint blueprint: brand identity suite and one-page product showcase for a small-batch sauce brand — products, wholesale information, sample store list. Built by Sofrito Studio in 48 hours.">
++    <meta property="og:description" content="Demo sprint blueprint: brand identity suite and one-page product showcase for a small-batch sauce brand — products, wholesale information, sample store list. Sofrito Studio launches your site within two business days of written direction approval.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/demos/mamas-sofrito">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+     <meta name="twitter:card" content="summary">
+     <meta name="twitter:title" content="Mama&rsquo;s Sofrito — Demo Sprint Blueprint | Sofrito Studio">
+-    <meta name="twitter:description" content="Demo sprint blueprint: identity + product showcase for a small-batch sauce brand. Built by Sofrito Studio in 48 hours.">
++    <meta name="twitter:description" content="Demo sprint blueprint: identity + product showcase for a small-batch sauce brand. Sofrito Studio launches your site within two business days of written direction approval.">
+     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+     <meta name="theme-color" content="#fbf3e4">
+     <link rel="preload" as="font" type="font/woff2" href="/fonts/fraunces-variable.woff2" crossorigin>
+diff --git a/pivot-site/public/demos/smoke-and-steel.html b/pivot-site/public/demos/smoke-and-steel.html
+index 112917d..17c5585 100644
+--- a/pivot-site/public/demos/smoke-and-steel.html
++++ b/pivot-site/public/demos/smoke-and-steel.html
+@@ -4,16 +4,16 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Smoke &amp; Steel BBQ — Demo Sprint Blueprint | Sofrito Studio</title>
+-    <meta name="description" content="Demo sprint blueprint: a one-page website for a mobile BBQ trailer — manually updated today’s-location bar, weekly schedule, and menu. Built by Sofrito Studio in 48 hours.">
++    <meta name="description" content="Demo sprint blueprint: a one-page website for a mobile BBQ trailer — manually updated today’s-location bar, weekly schedule, and menu. Sofrito Studio launches your site within two business days of written direction approval.">
+     <link rel="canonical" href="https://sofritostudio.com/demos/smoke-and-steel">
+     <meta property="og:title" content="Smoke &amp; Steel BBQ — Demo Sprint Blueprint | Sofrito Studio">
+-    <meta property="og:description" content="Demo sprint blueprint: a one-page website for a mobile BBQ trailer — manually updated today’s-location bar, weekly schedule, and menu. Built by Sofrito Studio in 48 hours.">
++    <meta property="og:description" content="Demo sprint blueprint: a one-page website for a mobile BBQ trailer — manually updated today’s-location bar, weekly schedule, and menu. Sofrito Studio launches your site within two business days of written direction approval.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/demos/smoke-and-steel">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+     <meta name="twitter:card" content="summary">
+     <meta name="twitter:title" content="Smoke &amp; Steel BBQ — Demo Sprint Blueprint | Sofrito Studio">
+-    <meta name="twitter:description" content="Demo sprint blueprint: a one-page website for a mobile BBQ trailer. Built by Sofrito Studio in 48 hours.">
++    <meta name="twitter:description" content="Demo sprint blueprint: a one-page website for a mobile BBQ trailer. Sofrito Studio launches your site within two business days of written direction approval.">
+     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+     <meta name="theme-color" content="#17130f">
+     <link rel="preload" as="font" type="font/woff2" href="/fonts/fraunces-variable.woff2" crossorigin>
+diff --git a/pivot-site/public/food-truck-branding.html b/pivot-site/public/food-truck-branding.html
+index 23af739..6af0c31 100644
+--- a/pivot-site/public/food-truck-branding.html
++++ b/pivot-site/public/food-truck-branding.html
+@@ -4,16 +4,16 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Food Truck Branding & Websites | Sofrito Studio</title>
+-    <meta name="description" content="A complete brand and one-page website for your food truck: $997 flat, built and launched in 48 hours from direction lock. You own everything outright.">
++    <meta name="description" content="A complete brand and one-page website for your food truck: $997 flat, built and launched within two business days of written direction approval. You own everything outright.">
+     <link rel="canonical" href="https://sofritostudio.com/food-truck-branding">
+     <meta property="og:title" content="Food Truck Branding & Websites | Sofrito Studio">
+-    <meta property="og:description" content="A complete brand and one-page website for your food truck: $997 flat, built and launched in 48 hours from direction lock. You own everything outright.">
++    <meta property="og:description" content="A complete brand and one-page website for your food truck: $997 flat, built and launched within two business days of written direction approval. You own everything outright.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/food-truck-branding">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+     <meta name="twitter:card" content="summary_large_image">
+     <meta name="twitter:title" content="Food Truck Branding & Websites | Sofrito Studio">
+-    <meta name="twitter:description" content="$997 flat. Brand + one-page website for food trucks, launched within two business days of written direction lock.">
++    <meta name="twitter:description" content="$997 flat. Brand + one-page website for food trucks, launched within two business days of written direction approval.">
+     <meta name="twitter:image" content="https://sofritostudio.com/image-5.webp">
+     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+     <meta name="theme-color" content="#09090b">
+@@ -35,14 +35,14 @@
+                 "@id": "https://sofritostudio.com/food-truck-branding#service",
+                 "name": "Food Truck Branding & Website Sprint",
+                 "serviceType": "Food truck branding and one-page website design",
+-                "description": "A complete brand and one-page website for food trucks. $997 flat, built and launched in 48 hours (two business days) from direction lock. Includes logo and brand identity, mobile-first one-page site with menu, hours, and location, 30 days of post-launch support, and two refinement rounds. You own everything outright.",
++                "description": "A complete brand and one-page website for food trucks. $997 flat, built and launched within two business days of written direction approval. Includes logo and brand identity, mobile-first one-page site with menu, hours, and location, 30 days of post-launch support, and two refinement rounds. You own everything outright.",
+                 "provider": { "@id": "https://sofritostudio.com/#business" },
+                 "offers": {
+                     "@type": "Offer",
+                     "name": "Food Truck Brand & Web Sprint",
+                     "price": "997",
+                     "priceCurrency": "USD",
+-                    "description": "$997 flat. Brand identity + one-page website, launched in 48 hours from direction lock."
++                    "description": "$997 flat. Brand identity + one-page website, launched within two business days of written direction approval."
+                 }
+             },
+             {
+@@ -62,7 +62,7 @@
+                         "name": "How long does a food truck website take to build?",
+                         "acceptedAnswer": {
+                             "@type": "Answer",
+-                            "text": "48 hours from direction lock \u2014 two business days. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch within 48 hours of written direction lock."
++                            "text": "Within two business days of written direction approval. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch within two business days of written direction approval."
+                         }
+                     },
+                     {
+@@ -124,7 +124,7 @@
+     <main class="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+         <p class="mb-3 text-xs font-bold uppercase tracking-widest text-orange-500">Food Truck Branding & Websites</p>
+         <h1 class="font-serif text-4xl font-bold tracking-tight text-white sm:text-5xl">Your truck deserves better than a link in bio.</h1>
+-        <p class="mt-6 text-lg leading-relaxed text-zinc-400">A complete brand and one-page website for your food truck: <strong class="text-white">$997 flat</strong>, built and launched in <strong class="text-white">48 hours</strong> from direction lock. Menu, location, hours — everything a hungry customer needs, on a page built for mobile. You own it all outright.</p>
++        <p class="mt-6 text-lg leading-relaxed text-zinc-400">A complete brand and one-page website for your food truck: <strong class="text-white">$997 flat</strong>, built and launched within <strong class="text-white">two business days</strong> of written direction approval. Menu, location, hours — everything a hungry customer needs, on a page built for mobile. You own it all outright.</p>
+ 
+         <div class="mt-10">
+             <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session</a>
+@@ -167,7 +167,7 @@
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">03</span>
+-                    <div><h3 class="font-bold text-white">48-hour turnaround</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved by you in writing, then we build and launch within 48 hours of written direction lock — two business days.</p></div>
++                    <div><h3 class="font-bold text-white">Build and launch</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved by you in writing, then we build and launch within two business days of written direction approval.</p></div>
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">04</span>
+@@ -185,7 +185,7 @@
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">How long does it take?</summary>
+-                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">48 hours from direction lock — two business days. Session sets the direction, you approve it in writing, we build and launch.</p>
++                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction approval. Session sets the direction, you approve it in writing, we build and launch.</p>
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">I don't have a fixed location. Does that work?</summary>
+@@ -208,7 +208,7 @@
+ 
+         <section aria-label="Get started" class="mt-16 rounded-2xl border border-orange-500/20 bg-orange-500/[0.05] p-8 text-center">
+             <h2 class="font-serif text-3xl font-bold tracking-tight text-white">Ready when you are.</h2>
+-            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction lock.</p>
++            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction approval.</p>
+             <div class="mt-8">
+                 <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session now</a>
+                 <p class="mt-3 text-sm text-zinc-500">$400, credited in full toward your $997 sprint when you start within 30 days of your session.</p>
+diff --git a/pivot-site/public/index.html b/pivot-site/public/index.html
+index 7c2a9a7..e2ad91a 100644
+--- a/pivot-site/public/index.html
++++ b/pivot-site/public/index.html
+@@ -104,7 +104,7 @@
+             "@id": "https://sofritostudio.com/#business",
+             "name": "Sofrito Studio",
+             "url": "https://sofritostudio.com/",
+-            "description": "Branding and one-page websites for independent food businesses. $997 flat, launched within two business days of written direction lock.",
++            "description": "Branding and one-page websites for independent food businesses. $997 flat, launched within two business days of written direction approval.",
+             "email": "hello@sofritostudio.com"
+         },
+         {
+@@ -166,7 +166,7 @@
+             "name": "Brand & Web Sprint",
+             "serviceType": "One-page website design and branding for food businesses",
+             "areaServed": "Hawaii",
+-            "description": "A complete brand and one-page website for independent food businesses \u2014 food trucks, restaurants, and specialty food brands. Built and launched within 48 hours (two business days) from direction lock. You own the brand assets, files, and site outright.",
++            "description": "A complete brand and one-page website for independent food businesses \u2014 food trucks, restaurants, and specialty food brands. Built and launched within two business days of written direction approval. You own the brand assets, files, and site outright.",
+             "provider": {
+                 "@id": "https://sofritostudio.com/#business"
+             },
+@@ -200,10 +200,10 @@
+                 },
+                 {
+                     "@type": "Question",
+-                    "name": "How fast is \"48 hours\"?",
++                    "name": "When will my website launch?",
+                     "acceptedAnswer": {
+                         "@type": "Answer",
+-                        "text": "Your Sofrito Session sets the direction. We then build and launch the site within 48 hours \u2014 two business days from direction lock."
++                        "text": "Your Sofrito Session sets the direction. We then build and launch the site within two business days of written direction approval."
+                     }
+                 },
+                 {
+@@ -316,7 +316,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+                 Your food earns regulars.<br>Your brand should too.
+             </h1>
+             <p class="text-xl text-zinc-400 mb-8 max-w-2xl leading-relaxed">
+-                We're opening 10 founding spots for independent food businesses. The full Brand &amp; Web Sprint — brand identity and one-page website, launched within two business days of written direction lock — for $997 flat.
++                We're opening 10 founding spots for independent food businesses. The full Brand &amp; Web Sprint — brand identity and one-page website, launched within two business days of written direction approval — for $997 flat.
+             </p>
+             <a href="#apply" class="rounded-full inline-block bg-orange-600 text-white text-center font-bold px-8 py-4 uppercase tracking-widest hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 focus:ring-offset-zinc-950 transition-colors shadow-[0_0_30px_rgba(234,88,12,0.3)]">
+                 Apply for a Founding Spot
+@@ -517,7 +517,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+             <div class="fig-caption fig-caption--ruled after:mx-auto mb-4">FIG. 02 — SPRINT ARCHITECTURE</div>
+             <div class="text-zinc-400 text-xs font-bold tracking-widest uppercase mb-6">The Sprint</div>
+             <h2 class="text-5xl font-bold tracking-tighter text-white mb-4">One sprint. Everything you need to look like the food tastes.</h2>
+-            <p class="text-xl text-zinc-400 max-w-2xl mx-auto leading-relaxed">Brand identity and one-page website. $997 flat. Built and launched within 48 hours of direction lock.</p>
++            <p class="text-xl text-zinc-400 max-w-2xl mx-auto leading-relaxed">Brand identity and one-page website. $997 flat. Built and launched within two business days of written direction approval.</p>
+         </div>
+ 
+         <!-- What you get -->
+@@ -577,7 +577,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+                     <div class="relative border-l border-white/10 pl-6 md:pl-8 pb-2">
+                         <span class="absolute -left-[5px] top-2.5 h-2.5 w-2.5 rounded-full bg-orange-500" aria-hidden="true"></span>
+                         <h4 class="text-xl text-white font-bold mb-2 uppercase">Build</h4>
+-                        <p class="text-zinc-400 leading-relaxed">48 hours from direction lock. Identity first, then the page, then a video walkthrough of every choice — then your consolidated feedback and launch.</p>
++                        <p class="text-zinc-400 leading-relaxed">Within two business days of written direction approval. Identity first, then the page, then a video walkthrough of every choice — then your consolidated feedback and launch.</p>
+                     </div>
+                 </div>
+                 <div class="flex gap-5 md:gap-8">
+@@ -642,7 +642,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+                     </tr>
+                     <tr>
+                         <th scope="row" class="px-5 py-4 text-white font-semibold border-t border-white/5 whitespace-nowrap">Timeline</th>
+-                        <td class="px-5 py-4 text-zinc-300 border-t border-white/5 bg-orange-600/5"><span class="text-white font-semibold">48 hours</span> from direction lock.</td>
++                        <td class="px-5 py-4 text-zinc-300 border-t border-white/5 bg-orange-600/5"><span class="text-white font-semibold">Within two business days</span> of written direction approval.</td>
+                         <td class="px-5 py-4 text-zinc-400 border-t border-white/5">Whenever you get to it.</td>
+                         <td class="px-5 py-4 text-zinc-400 border-t border-white/5">6–12 weeks, if the schedule holds.</td>
+                         <td class="px-5 py-4 text-zinc-400 border-t border-white/5">On their rollout schedule.</td>
+@@ -694,7 +694,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+                 <div class="p-4 border-b border-white/5">
+                     <p class="text-[10px] font-bold tracking-widest uppercase text-zinc-500 mb-2.5">Timeline</p>
+                     <div class="grid grid-cols-2 gap-3">
+-                        <p class="text-sm text-zinc-300 leading-relaxed"><span class="text-white font-semibold">48 hours</span> from direction lock.</p>
++                        <p class="text-sm text-zinc-300 leading-relaxed"><span class="text-white font-semibold">Within two business days</span> of written direction approval.</p>
+                         <p class="text-sm text-zinc-400 leading-relaxed" data-cmp-cell="timeline">Whenever you get to it.</p>
+                     </div>
+                 </div>
+@@ -736,8 +736,8 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+                 <p class="mt-3 text-zinc-400">A: The $400 Sofrito Session is non-refundable — it's a working strategy session, and the full fee is credited toward your $997 sprint when you start within 30 days. Need to move your session? One free reschedule with 48 hours' notice: email <a href="mailto:hello@sofritostudio.com" class="underline hover:text-zinc-200">hello@sofritostudio.com</a>. And if we decide on the session that the sprint isn't a fit for your business, we'll tell you straight — no further payment, no pressure.</p>
+             </details>
+             <details class="glass-panel px-6 py-5">
+-                <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors">Q: How fast is "48 hours"?</summary>
+-                <p class="mt-3 text-zinc-400">A: Your Sofrito Session sets the direction. We then build and launch the site within 48 hours — two business days from direction lock.</p>
++                <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors">Q: When will my website launch?</summary>
++                <p class="mt-3 text-zinc-400">A: Your Sofrito Session sets the direction. We then build and launch the site within two business days of written direction approval.</p>
+             </details>
+             <details class="glass-panel px-6 py-5">
+                 <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors">Q: What do I need to bring?</summary>
+diff --git a/pivot-site/public/partners.html b/pivot-site/public/partners.html
+index 2d3dae0..29077d9 100644
+--- a/pivot-site/public/partners.html
++++ b/pivot-site/public/partners.html
+@@ -127,17 +127,17 @@
+             <div class="mt-6 space-y-4">
+                 <div class="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <p class="text-xs font-bold uppercase tracking-widest text-orange-500">The text / DM</p>
+-                    <p class="swipe-copy mt-2 text-sm leading-relaxed text-zinc-300">Hey [name] — came across these folks who do branding + one-page websites specifically for food businesses. $997 flat, live in 48 hours. Thought of you: <span class="swipe-link text-orange-400">[your link]</span></p>
++                    <p class="swipe-copy mt-2 text-sm leading-relaxed text-zinc-300">Hey [name] — came across these folks who do branding + one-page websites specifically for food businesses. $997 flat, live within two business days of written direction approval. Thought of you: <span class="swipe-link text-orange-400">[your link]</span></p>
+                     <button type="button" class="swipe-btn mt-3 rounded-lg border border-white/15 px-4 py-2 text-xs font-bold uppercase tracking-widest text-zinc-300 transition-colors hover:border-orange-500 hover:text-white">Copy message</button>
+                 </div>
+                 <div class="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <p class="text-xs font-bold uppercase tracking-widest text-orange-500">The group chat</p>
+-                    <p class="swipe-copy mt-2 text-sm leading-relaxed text-zinc-300">Anyone here still running their food business on a DIY logo and an Instagram page? Sofrito Studio does the whole brand + website in 48 hours for $997. Worth a look: <span class="swipe-link text-orange-400">[your link]</span></p>
++                    <p class="swipe-copy mt-2 text-sm leading-relaxed text-zinc-300">Anyone here still running their food business on a DIY logo and an Instagram page? Sofrito Studio does the whole brand + website within two business days of written direction approval for $997. Worth a look: <span class="swipe-link text-orange-400">[your link]</span></p>
+                     <button type="button" class="swipe-btn mt-3 rounded-lg border border-white/15 px-4 py-2 text-xs font-bold uppercase tracking-widest text-zinc-300 transition-colors hover:border-orange-500 hover:text-white">Copy message</button>
+                 </div>
+                 <div class="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <p class="text-xs font-bold uppercase tracking-widest text-orange-500">The warm intro</p>
+-                    <p class="swipe-copy mt-2 text-sm leading-relaxed text-zinc-300">Subject: intro — [their business] × Sofrito Studio<br><br>[Name], meet Sofrito Studio — they build brand identities and one-page websites for independent food businesses, $997 flat, delivered in 48 hours. [Their name], this is [your name], who thought you two should talk. I'll let you take it from here: <span class="swipe-link text-orange-400">[your link]</span></p>
++                    <p class="swipe-copy mt-2 text-sm leading-relaxed text-zinc-300">Subject: intro — [their business] × Sofrito Studio<br><br>[Name], meet Sofrito Studio — they build brand identities and one-page websites for independent food businesses, $997 flat, delivered within two business days of written direction approval. [Their name], this is [your name], who thought you two should talk. I'll let you take it from here: <span class="swipe-link text-orange-400">[your link]</span></p>
+                     <button type="button" class="swipe-btn mt-3 rounded-lg border border-white/15 px-4 py-2 text-xs font-bold uppercase tracking-widest text-zinc-300 transition-colors hover:border-orange-500 hover:text-white">Copy message</button>
+                 </div>
+             </div>
+diff --git a/pivot-site/public/pos-locked-websites.html b/pivot-site/public/pos-locked-websites.html
+index 97eb081..78dddff 100644
+--- a/pivot-site/public/pos-locked-websites.html
++++ b/pivot-site/public/pos-locked-websites.html
+@@ -35,7 +35,7 @@
+                 "@id": "https://sofritostudio.com/pos-locked-websites#service",
+                 "name": "Independent Restaurant Website Sprint",
+                 "serviceType": "POS-independent restaurant website design",
+-                "description": "A complete brand and one-page restaurant website with no POS lock-in. $997 flat, built and launched within two business days of direction lock. You own the brand assets, files, and site outright \u2014 switching POS providers never affects your website.",
++                "description": "A complete brand and one-page restaurant website with no POS lock-in. $997 flat, built and launched within two business days of written direction approval. You own the brand assets, files, and site outright \u2014 switching POS providers never affects your website.",
+                 "provider": { "@id": "https://sofritostudio.com/#business" },
+                 "offers": {
+                     "@type": "Offer",
+@@ -78,7 +78,7 @@
+                         "name": "How long does it take to replace a POS-locked website?",
+                         "acceptedAnswer": {
+                             "@type": "Answer",
+-                            "text": "Within two business days of written direction lock. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch from there."
++                            "text": "Within two business days of written direction approval. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch from there."
+                         }
+                     },
+                     {
+@@ -116,7 +116,7 @@
+     <main class="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+         <p class="mb-3 text-xs font-bold uppercase tracking-widest text-orange-500">POS-Independent Websites</p>
+         <h1 class="font-serif text-4xl font-bold tracking-tight text-white sm:text-5xl">The hidden cost of POS-locked restaurant websites.</h1>
+-        <p class="mt-6 text-lg leading-relaxed text-zinc-400">That "free" website from your POS provider isn't free — it's rented. Leave the POS, and the website typically goes with it. An independent restaurant website costs <strong class="text-white">$997 flat</strong>, launches within <strong class="text-white">two business days</strong> of direction lock, and is <strong class="text-white">yours outright</strong> no matter which POS you use.</p>
++        <p class="mt-6 text-lg leading-relaxed text-zinc-400">That "free" website from your POS provider isn't free — it's rented. Leave the POS, and the website typically goes with it. An independent restaurant website costs <strong class="text-white">$997 flat</strong>, launches within <strong class="text-white">two business days</strong> of written direction approval, and is <strong class="text-white">yours outright</strong> no matter which POS you use.</p>
+ 
+         <div class="mt-10">
+             <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session</a>
+@@ -160,7 +160,7 @@
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">03</span>
+-                    <div><h3 class="font-bold text-white">Live in two business days</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved in writing, built and launched within two business days of direction lock.</p></div>
++                    <div><h3 class="font-bold text-white">Live in two business days</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved in writing, built and launched within two business days of written direction approval.</p></div>
+                 </li>
+             </ul>
+         </section>
+@@ -182,7 +182,7 @@
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">How fast can you replace my current site?</summary>
+-                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction lock. Session sets the direction, you approve it, we build and launch.</p>
++                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction approval. Session sets the direction, you approve it, we build and launch.</p>
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">Do I own it?</summary>
+@@ -193,7 +193,7 @@
+ 
+         <section aria-label="Get started" class="mt-16 rounded-2xl border border-orange-500/20 bg-orange-500/[0.05] p-8 text-center">
+             <h2 class="font-serif text-3xl font-bold tracking-tight text-white">Own your corner of the internet.</h2>
+-            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your independent site launches within two business days of written direction lock.</p>
++            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your independent site launches within two business days of written direction approval.</p>
+             <div class="mt-8">
+                 <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session now</a>
+                 <p class="mt-3 text-sm text-zinc-500">$400, credited in full toward your $997 sprint when you start within 30 days of your session.</p>
+diff --git a/pivot-site/public/specialty-food-websites.html b/pivot-site/public/specialty-food-websites.html
+index 4a658fb..a959b70 100644
+--- a/pivot-site/public/specialty-food-websites.html
++++ b/pivot-site/public/specialty-food-websites.html
+@@ -3,17 +3,17 @@
+ <head>
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-    <title>Restaurant Website Design — One Page, 48 Hours | Sofrito Studio</title>
+-    <meta name="description" content="A complete brand and one-page website for independent restaurants: $997 flat, built and launched within two business days of direction lock. You own everything outright — never POS-locked.">
++    <title>Restaurant Website Design — One-Page Websites | Sofrito Studio</title>
++    <meta name="description" content="A complete brand and one-page website for independent restaurants: $997 flat, built and launched within two business days of written direction approval. You own everything outright — never POS-locked.">
+     <link rel="canonical" href="https://sofritostudio.com/specialty-food-websites">
+-    <meta property="og:title" content="Restaurant Website Design — One Page, 48 Hours | Sofrito Studio">
+-    <meta property="og:description" content="A complete brand and one-page website for independent restaurants: $997 flat, built and launched within two business days of direction lock. You own everything outright — never POS-locked.">
++    <meta property="og:title" content="Restaurant Website Design — One-Page Websites | Sofrito Studio">
++    <meta property="og:description" content="A complete brand and one-page website for independent restaurants: $997 flat, built and launched within two business days of written direction approval. You own everything outright — never POS-locked.">
+     <meta property="og:type" content="website">
+     <meta property="og:url" content="https://sofritostudio.com/specialty-food-websites">
+     <meta property="og:image" content="https://sofritostudio.com/image-5.webp">
+     <meta name="twitter:card" content="summary_large_image">
+-    <meta name="twitter:title" content="Restaurant Website Design — One Page, 48 Hours | Sofrito Studio">
+-    <meta name="twitter:description" content="$997 flat. Brand + one-page website for independent restaurants, launched in 48 hours.">
++    <meta name="twitter:title" content="Restaurant Website Design — One-Page Websites | Sofrito Studio">
++    <meta name="twitter:description" content="$997 flat. Brand + one-page website for independent restaurants, launched within two business days of written direction approval.">
+     <meta name="twitter:image" content="https://sofritostudio.com/image-5.webp">
+     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+     <meta name="theme-color" content="#09090b">
+@@ -35,14 +35,14 @@
+                 "@id": "https://sofritostudio.com/specialty-food-websites#service",
+                 "name": "Restaurant Website Design Sprint",
+                 "serviceType": "One-page website design and branding for independent restaurants",
+-                "description": "A complete brand and one-page website for independent restaurants. $997 flat, built and launched within two business days of direction lock. Includes logo and brand identity, mobile-first one-page site with menu, hours, location, and reservations, 30 days of post-launch support, and two refinement rounds. You own everything outright \u2014 never locked to a POS provider.",
++                "description": "A complete brand and one-page website for independent restaurants. $997 flat, built and launched within two business days of written direction approval. Includes logo and brand identity, mobile-first one-page site with menu, hours, location, and reservations, 30 days of post-launch support, and two refinement rounds. You own everything outright \u2014 never locked to a POS provider.",
+                 "provider": { "@id": "https://sofritostudio.com/#business" },
+                 "offers": {
+                     "@type": "Offer",
+                     "name": "Restaurant Brand & Web Sprint",
+                     "price": "997",
+                     "priceCurrency": "USD",
+-                    "description": "$997 flat. Brand identity + one-page website, launched within two business days of direction lock. Hosting is separate; optional Engine Maintenance costs $49/month."
++                    "description": "$997 flat. Brand identity + one-page website, launched within two business days of written direction approval. Hosting is separate; optional Engine Maintenance costs $49/month."
+                 }
+             },
+             {
+@@ -62,7 +62,7 @@
+                         "name": "How long does a restaurant website take to build?",
+                         "acceptedAnswer": {
+                             "@type": "Answer",
+-                            "text": "Within two business days of written direction lock. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch from there."
++                            "text": "Within two business days of written direction approval. We set the creative direction on your Sofrito Session, you approve it in writing, and we build and launch from there."
+                         }
+                     },
+                     {
+@@ -124,7 +124,7 @@
+     <main class="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+         <p class="mb-3 text-xs font-bold uppercase tracking-widest text-orange-500">Restaurant Websites</p>
+         <h1 class="font-serif text-4xl font-bold tracking-tight text-white sm:text-5xl">Your food got you this far. Your website shouldn't hold you back.</h1>
+-        <p class="mt-6 text-lg leading-relaxed text-zinc-400">A complete brand and one-page website for your restaurant: <strong class="text-white">$997 flat</strong>, built and launched within <strong class="text-white">two business days</strong> of direction lock. Menu, hours, location, reservations — everything a guest needs, on a page built for mobile. You own it all outright.</p>
++        <p class="mt-6 text-lg leading-relaxed text-zinc-400">A complete brand and one-page website for your restaurant: <strong class="text-white">$997 flat</strong>, built and launched within <strong class="text-white">two business days</strong> of written direction approval. Menu, hours, location, reservations — everything a guest needs, on a page built for mobile. You own it all outright.</p>
+ 
+         <div class="mt-10">
+             <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session</a>
+@@ -167,7 +167,7 @@
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">03</span>
+-                    <div><h3 class="font-bold text-white">48-hour turnaround</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved by you in writing, then we build and launch within two business days.</p></div>
++                    <div><h3 class="font-bold text-white">Build and launch</h3><p class="mt-1 text-sm text-zinc-400">Direction set on your Sofrito Session, approved by you in writing, then we build and launch within two business days of written direction approval.</p></div>
+                 </li>
+                 <li class="flex gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                     <span class="text-xl font-bold text-orange-500">04</span>
+@@ -185,7 +185,7 @@
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">How long does it take?</summary>
+-                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction lock. Session sets the direction, you approve it in writing, we build and launch.</p>
++                    <p class="mt-3 text-sm leading-relaxed text-zinc-400">Within two business days of written direction approval. Session sets the direction, you approve it in writing, we build and launch.</p>
+                 </details>
+                 <details class="rounded-xl border border-white/10 bg-white/[0.03] p-6">
+                     <summary class="font-bold text-white cursor-pointer hover:text-zinc-200 transition-colors py-2">My website came free with my POS. Why switch?</summary>
+@@ -208,7 +208,7 @@
+ 
+         <section aria-label="Get started" class="mt-16 rounded-2xl border border-orange-500/20 bg-orange-500/[0.05] p-8 text-center">
+             <h2 class="font-serif text-3xl font-bold tracking-tight text-white">Ready when you are.</h2>
+-            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction lock.</p>
++            <p class="mx-auto mt-4 max-w-xl text-zinc-400">It starts with a 45-minute Sofrito Session. We set the direction together — then your brand and website launch within two business days of written direction approval.</p>
+             <div class="mt-8">
+                 <a href="/#book-now" class="inline-block rounded-full bg-orange-600 px-8 py-4 text-sm font-bold uppercase tracking-widest text-white transition-colors hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500">Book your Sofrito Session now</a>
+                 <p class="mt-3 text-sm text-zinc-500">$400, credited in full toward your $997 sprint when you start within 30 days of your session.</p>
+diff --git a/pivot-site/public/terms.html b/pivot-site/public/terms.html
+index 4c5a1b7..95317bd 100644
+--- a/pivot-site/public/terms.html
++++ b/pivot-site/public/terms.html
+@@ -46,7 +46,7 @@
+         <div class="mt-10 space-y-8 text-base leading-relaxed text-zinc-300 sm:text-lg">
+             <section>
+                 <h2 class="mb-2 text-xl font-bold text-white">Sofrito Session and Brand &amp; Web Sprint</h2>
+-                <p>The Sofrito Session is 45 minutes and costs $400. Start your sprint within 30 days of your session and the full $400 is credited toward the $997 Brand &amp; Web Sprint. The remaining $597 is due after written direction lock. We launch within 48 hours — two business days — after the direction is set.</p>
++                <p>The Sofrito Session is 45 minutes and costs $400. Start your sprint within 30 days of your session and the full $400 is credited toward the $997 Brand &amp; Web Sprint. The remaining $597 is due after written direction lock. We launch within two business days of written direction approval.</p>
+                 <p class="mt-4">Direction lock is your written approval of the creative direction — the look, feel, and structure we agree on during or after your session. We confirm it by email within one business day of your session; your reply locks it.</p>
+             </section>
+ 
+diff --git a/pivot-site/src/emails/follow-up-day1.html b/pivot-site/src/emails/follow-up-day1.html
+index 984decb..0e97667 100644
+--- a/pivot-site/src/emails/follow-up-day1.html
++++ b/pivot-site/src/emails/follow-up-day1.html
+@@ -12,8 +12,8 @@
+         <p style="font-size:15px;line-height:1.6;color:#334155;margin:0 0 12px;">Within a day of your session we send a one-page direction brief — the positioning, pages, and look we agreed on. You reply "approved" or request changes. Nothing moves until you sign off in writing.</p>
+         <p style="font-size:15px;line-height:1.6;color:#0F172A;margin:0 0 8px;"><strong>2. The remaining $597 is due.</strong></p>
+         <p style="font-size:15px;line-height:1.6;color:#334155;margin:0 0 12px;">Your $400 session is credited in full toward the $997 Brand &amp; Web Sprint, so the balance is $597. We send the invoice the moment direction is locked.</p>
+-        <p style="font-size:15px;line-height:1.6;color:#0F172A;margin:0 0 8px;"><strong>3. We build for 48 hours.</strong></p>
+-        <p style="font-size:15px;line-height:1.6;color:#334155;margin:0;">The clock starts when the $597 is paid. 48 hours later your site is live.</p>
++        <p style="font-size:15px;line-height:1.6;color:#0F172A;margin:0 0 8px;"><strong>3. Approve the direction in writing.</strong></p>
++        <p style="font-size:15px;line-height:1.6;color:#334155;margin:0;">We build and launch your site within two business days of written direction approval.</p>
+       </div>
+       <p style="font-size:15px;line-height:1.6;color:#334155;margin:0 0 12px;">Want to move ahead? Reply to this email and we will send your direction brief.</p>
+       <a href="mailto:hello@sofritostudio.com?subject=Start%20my%20Sprint%20—%20send%20the%20direction%20brief" style="display:inline-block;margin-top:8px;background:#EA580C;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600;padding:12px 22px;border-radius:8px;">Start my Sprint</a>
+diff --git a/pivot-site/src/lib/http.js b/pivot-site/src/lib/http.js
+index c39e78d..c001609 100644
+--- a/pivot-site/src/lib/http.js
++++ b/pivot-site/src/lib/http.js
+@@ -185,7 +185,7 @@ const CHANNELS = ['sprint_page', 'boh_sprint_page', 'sprint_boh', 'api', 'calend
+ // ------------------------------------------------------------
+ const PACKAGE_FALLBACK = {
+   session: { name: 'Sofrito Session', description: '1:1 brand session', price_cents: 40000, billing: 'one_time' },
+-  sprint: { name: 'Brand & Web Sprint', description: 'Brand + website in 48 hours', price_cents: 99700, billing: 'one_time' },
++  sprint: { name: 'Brand & Web Sprint', description: 'Brand + website within two business days of written direction approval', price_cents: 99700, billing: 'one_time' },
+ };
+ 
+ const DEFAULT_WEIGHTS = {

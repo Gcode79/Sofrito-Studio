@@ -7,7 +7,7 @@
 import { json, fail, nowIso, readWebhookText, hmacSha256, safeEqual, uuid, escapeHtml, PACKAGE_FALLBACK, paidAtMs, scoreLead } from './http.js';
 import { normalizeRefCode } from './affiliates.js';
 import { getSessionPriceCents, splitMilestoneAmounts } from './billing.js';
-import { enqueueEmail, enqueueWebhook, sentAlready, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
+import { enqueueEmail, enqueueWebhook, sentAlready, getLeadPaidAmountCents } from './email.js';
 
 // ------------------------------------------------------------
 // Calendly bookings (S19) — session GMV + owner handoff
@@ -248,51 +248,25 @@ async function handleCalendlyCreated(env, ctx, payload, bookingUuid) {
         const sprintCents = (PACKAGE_FALLBACK.sprint || {}).price_cents || 99700;
         let creditExpired = false;
         try {
-          let anchor = paidLead.paid_at || null;
-          if (!anchor) {
-            const latestBooking = await env.DB.prepare(
-              `SELECT scheduled_for FROM calendly_bookings
-               WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
-               ORDER BY scheduled_for DESC LIMIT 1`
-            )
-              .bind(bookingLeadId)
-              .first();
-            anchor = (latestBooking && latestBooking.scheduled_for) || null;
-          }
+          const firstBooking = await env.DB.prepare(
+            `SELECT scheduled_for FROM calendly_bookings
+             WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+             ORDER BY scheduled_for ASC LIMIT 1`
+          )
+            .bind(bookingLeadId)
+            .first();
+          const anchor = (firstBooking && firstBooking.scheduled_for) || paidLead.paid_at;
           if (anchor) creditExpired = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000) > 30;
         } catch (e) {
-          // Unknown anchor: the credit state is unverified — the
-          // footer below reports the amount as unreconciled rather
-          // than promising a remainder.
-          creditExpired = false;
+          // Unknown anchor: fall through to the standard $597 remainder.
         }
         // P2-3: the recorded payment is what the client actually paid, not
         // the current KV price — the founder may have changed it since.
-        // The CREDIT, though, is what the client still retains: a partial
-        // refund shrinks it (migration 0023 basis, via the resolver), so
-        // the remainder below is never promised against money that went
-        // back out.
         const paidCents = await getLeadPaidAmountCents(env, bookingLeadId);
-        const credit = await resolveSessionCreditCents(env, bookingLeadId, true);
-        if (!paidCents || credit.ambiguous) {
-          // Paid state verified, amount NOT on record (or the funds are
-          // under dispute): state exactly that. Never present the current
-          // price as the amount paid or promise a remainder computed
-          // from it. (An expired credit needs no amount: the full price
-          // applies either way, and the footer may say so.)
-          return creditExpired
-            ? `A Stripe payment is recorded against this lead. The 30-day session-credit window has passed, so the full $${(sprintCents / 100).toFixed(0)} sprint price applies if the client starts the sprint.`
-            : `A Stripe payment is recorded against this lead, but its amount is not on record — reconcile the amount in Stripe before quoting any remaining balance.`;
-        }
-        if (!credit.cents) {
-          // The payment on record was returned in full (refund or lost
-          // dispute): no session credit remains to promise against it.
-          return `The $${(paidCents / 100).toFixed(0)} Stripe payment recorded against this lead was returned in full, so no session credit remains — the full $${(sprintCents / 100).toFixed(0)} sprint price applies if the client starts the sprint.`;
-        }
-        const sessionCents = creditExpired ? 0 : credit.cents;
+        const sessionPriceCents = paidCents || Number(await getSessionPriceCents(env));
+        const sessionCents = creditExpired ? 0 : sessionPriceCents;
         const remaining = `$${(splitMilestoneAmounts(sprintCents, sessionCents).final / 100).toFixed(0)}`;
-        const retainedNote = credit.cents < paidCents ? ` ($${(credit.cents / 100).toFixed(0)} retained after a partial refund)` : '';
-        return `The $${(paidCents / 100).toFixed(0)} Stripe payment is recorded against this lead${retainedNote}. The remaining ${remaining} is due after written direction lock if the client starts the $${(sprintCents / 100).toFixed(0)} Brand & Web Sprint.`;
+        return `The $${(sessionPriceCents / 100).toFixed(0)} Stripe payment is recorded against this lead. The remaining ${remaining} is due after written direction lock if the client starts the $${(sprintCents / 100).toFixed(0)} Brand & Web Sprint.`;
       })()
     : `No ${sessionPriceDollars} payment is linked to this booking yet. If the client paid under a different email, link it manually before the session.`;
   ctx.waitUntil(
