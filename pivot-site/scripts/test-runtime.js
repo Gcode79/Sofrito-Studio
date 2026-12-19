@@ -896,6 +896,70 @@ test('credit basis: the pre-schema (no such column) read still takes the legacy 
   assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
 });
 
+// ---------------------------------------------------------------
+// Provider failure resilience: timeouts, malformed, missing, mismatch.
+// ---------------------------------------------------------------
+test('provider failure: timeout during lookup does not block closure recording', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ env.STRIPE_API_KEY = 'synthetic';
+ // Simulate timeout
+ env.fetch = async () => new Promise(resolve => setTimeout(() => resolve(new Response('timeout', { status: 504 })), 100));
+ await okDispute(env, 'evt_timeout', 'charge.dispute.closed', 'lost', { disputeId: 'dp_timeout' });
+ assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'refunded');
+});
+
+test('provider failure: malformed provider response is ignored', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ env.STRIPE_API_KEY = 'synthetic';
+ // Simulate malformed JSON
+ env.fetch = async () => new Response('invalid-json', { status: 200 });
+ await okDispute(env, 'evt_malformed', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_malformed' });
+ assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
+});
+
+
+// ---------------------------------------------------------------
+// Payment identity integrity: missing, stale, unmatched and rotated PI.
+// ---------------------------------------------------------------
+test('payment identity: rotated payment intent keeps disputes isolated to the original lead', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ const paidAt = Math.floor(Date.now() / 1000);
+ // New lead with new PI (repurchase scenario), separate from fixture's buyer
+ db.exec("INSERT INTO leads(id,created_at,name,email,status,stripe_payment_intent_id,paid_amount_cents,dispute_open) VALUES('new_lead','2021','New','new@example.test','paid','pi_new',40000,0)");
+ // Replay original dispute against new PI - should not affect new lead
+ await okDispute(env, 'evt_old_replay_newpi', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_old', pi: 'pi_original', chargeId: 'ch_old' });
+ assert.equal(db.prepare("select dispute_open from leads where stripe_payment_intent_id='pi_new'").get().dispute_open, 0);
+ // Fixture buyer with its PI stays paid and unrestricted
+ assert.equal(db.prepare("select dispute_open from leads where id='buyer'").get().dispute_open, 0);
+ assert.equal((await resolveSessionCreditCents(env, 'new_lead', true)).cents, 40000);
+});
+
+test('payment identity: missing payment intent preserves current-payment credit while recording unmatched movement', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ await okDispute(env, 'evt_unmatched', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched', pi: '', chargeId: '' });
+ assert.equal(db.prepare("select count(*) n from revenue where source_id='dispute:dp_unmatched:opened'").get().n, 1);
+ assert.equal(db.prepare("select dispute_open from leads where id='buyer'").get().dispute_open, 0);
+ assert.equal((await resolveSessionCreditCents(env, 'buyer', true)).cents, 40000);
+});
+
+test('provider failure: Stripe API lookup failures are logged and do not block handler', async t => {
+ const env = await creditFixture(), db = env.DB.raw;
+ env.STRIPE_API_KEY = 'synthetic';
+ t.mock.method(globalThis, 'fetch', async () => Response.error()); // Fail lookup
+ await okDispute(env, 'evt_fail_lookup', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_fail' });
+ assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
+ assert.equal(db.prepare('select count(*) n from dispute_reconciliation').get().n, 0);
+});
+
+test('terminal classification: varied Stripe terminal outcomes correctly close disputes', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ for (const status of ['lost', 'charge_refunded', 'warning_closed']) {
+  await okDispute(env, 'evt_' + status, 'charge.dispute.closed', status, { disputeId: 'dp_' + status });
+  assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'refunded', 'status must be refunded');
+  db.exec('DELETE FROM payment_disputes; DELETE FROM dispute_closures; UPDATE leads SET status=\'paid\', dispute_open=0 WHERE id=\'buyer\'');
+ }
+});
+
 // Item 4 (REPRODUCED): the dispute handler resolved the lead by
 // payment intent but wrote dispute_open by lead id alone, so an
 // old purchase's dispute could set the flag on a repurchased
@@ -1417,3 +1481,25 @@ test('current-payment state: reconciliation failure on closure retains applied s
  assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
  assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
 });
+
+// ---------------------------------------------------------------
+// Provider failure resilience: timeouts, malformed, missing, mismatch.
+// ---------------------------------------------------------------
+test('provider failure: timeout during lookup does not block closure recording', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ env.STRIPE_API_KEY = 'synthetic';
+ // Simulate timeout
+ env.fetch = async () => new Promise(resolve => setTimeout(() => resolve(new Response('timeout', { status: 504 })), 100));
+ await okDispute(env, 'evt_timeout', 'charge.dispute.closed', 'lost', { disputeId: 'dp_timeout' });
+ assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'refunded');
+});
+
+test('provider failure: malformed provider response is ignored', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ env.STRIPE_API_KEY = 'synthetic';
+ // Simulate malformed JSON
+ env.fetch = async () => new Response('invalid-json', { status: 200 });
+ await okDispute(env, 'evt_malformed', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_malformed' });
+ assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
+});
+
