@@ -896,27 +896,6 @@ test('credit basis: the pre-schema (no such column) read still takes the legacy 
   assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
 });
 
-// ---------------------------------------------------------------
-// Provider failure resilience: timeouts, malformed, missing, mismatch.
-// ---------------------------------------------------------------
-test('provider failure: timeout during lookup does not block closure recording', async () => {
- const env = await creditFixture(), db = env.DB.raw;
- env.STRIPE_API_KEY = 'synthetic';
- // Simulate timeout
- env.fetch = async () => new Promise(resolve => setTimeout(() => resolve(new Response('timeout', { status: 504 })), 100));
- await okDispute(env, 'evt_timeout', 'charge.dispute.closed', 'lost', { disputeId: 'dp_timeout' });
- assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'refunded');
-});
-
-test('provider failure: malformed provider response is ignored', async () => {
- const env = await creditFixture(), db = env.DB.raw;
- env.STRIPE_API_KEY = 'synthetic';
- // Simulate malformed JSON
- env.fetch = async () => new Response('invalid-json', { status: 200 });
- await okDispute(env, 'evt_malformed', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_malformed' });
- assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
-});
-
 
 // ---------------------------------------------------------------
 // Payment identity integrity: missing, stale, unmatched and rotated PI.
@@ -953,9 +932,9 @@ test('provider failure: Stripe API lookup failures are logged and do not block h
 
 test('terminal classification: varied Stripe terminal outcomes correctly close disputes', async () => {
  const env = await creditFixture(), db = env.DB.raw;
- for (const status of ['lost', 'charge_refunded', 'warning_closed']) {
+ for (const [status, expectedStatus] of [['lost', 'refunded'], ['charge_refunded', 'refunded'], ['warning_closed', 'paid']]) {
   await okDispute(env, 'evt_' + status, 'charge.dispute.closed', status, { disputeId: 'dp_' + status });
-  assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'refunded', 'status must be refunded');
+  assert.equal(db.prepare("select status from leads where id='buyer'").get().status, expectedStatus, `status must be ${expectedStatus} for ${status}`);
   db.exec('DELETE FROM payment_disputes; DELETE FROM dispute_closures; UPDATE leads SET status=\'paid\', dispute_open=0 WHERE id=\'buyer\'');
  }
 });
@@ -1485,21 +1464,27 @@ test('current-payment state: reconciliation failure on closure retains applied s
 // ---------------------------------------------------------------
 // Provider failure resilience: timeouts, malformed, missing, mismatch.
 // ---------------------------------------------------------------
-test('provider failure: timeout during lookup does not block closure recording', async () => {
+test('provider failure: timeout during lookup does not block closure recording', async t => {
  const env = await creditFixture(), db = env.DB.raw;
  env.STRIPE_API_KEY = 'synthetic';
- // Simulate timeout
- env.fetch = async () => new Promise(resolve => setTimeout(() => resolve(new Response('timeout', { status: 504 })), 100));
+ t.mock.method(globalThis, 'fetch', async () => new Promise(resolve => setTimeout(() => resolve(new Response('timeout', { status: 504 })), 100)));
  await okDispute(env, 'evt_timeout', 'charge.dispute.closed', 'lost', { disputeId: 'dp_timeout' });
  assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'refunded');
 });
 
-test('provider failure: malformed provider response is ignored', async () => {
+test('provider failure: Stripe API lookup failures are logged and do not block handler', async t => {
  const env = await creditFixture(), db = env.DB.raw;
  env.STRIPE_API_KEY = 'synthetic';
- // Simulate malformed JSON
- env.fetch = async () => new Response('invalid-json', { status: 200 });
+ t.mock.method(globalThis, 'fetch', async () => Response.error());
+ await okDispute(env, 'evt_fail_lookup', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_fail' });
+ assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
+ assert.equal(db.prepare('select count(*) n from dispute_reconciliation').get().n, 0);
+});
+
+test('provider failure: malformed provider response is ignored', async t => {
+ const env = await creditFixture(), db = env.DB.raw;
+ env.STRIPE_API_KEY = 'synthetic';
+ t.mock.method(globalThis, 'fetch', async () => new Response('invalid-json', { status: 200 }));
  await okDispute(env, 'evt_malformed', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_malformed' });
  assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
 });
-

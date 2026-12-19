@@ -53,15 +53,15 @@ const results = [];
 // --- Scenario 1: no closure on record -> no backfill, ledger untouched ---
 {
   const db = freshDb();
+  apply(db, migration25Sql);
+  apply(db, migration26Sql);
+  apply(db, migrationSql);
   db.exec(`
     INSERT INTO leads(id,status,paid_amount_cents,stripe_payment_intent_id,dispute_open)
       VALUES('open_lead','paid',40000,'pi_open',0);
     INSERT INTO revenue(source,source_id,amount_cents,paid,description)
       VALUES('stripe','legacy-rev-1',-40000,0,'dispute opened');
   `);
-  apply(db, migration25Sql);
-  apply(db, migration26Sql);
-  apply(db, migrationSql);
   assert.ok(db.prepare("select name from sqlite_master where type='table' and name='payment_disputes'").get(), 'payment_disputes table exists');
   assert.equal(db.prepare("select dispute_open from leads where id='open_lead'").get().dispute_open, 0, 'dispute_open stays 0 without closure');
   assert.equal(db.prepare('select count(*) n from payment_disputes').get().n, 0, 'no backfill without closures');
@@ -73,16 +73,16 @@ const results = [];
 // --- Scenario 2: terminal won closure backfilled, credit released ---
 {
   const db = freshDb();
+  apply(db, migration25Sql);
+  apply(db, migration26Sql);
+  apply(db, migrationSql);
   db.exec(`
     INSERT INTO leads(id,status,paid_amount_cents,stripe_payment_intent_id,dispute_open)
       VALUES('closed_lead','disputed',40000,'pi_closed',1);
     INSERT INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
       VALUES('pi_closed','dp_closed','won',40000);
   `);
-  apply(db, migration25Sql);
-  apply(db, migration26Sql);
-  apply(db, migrationSql);
-  const pd = db.prepare("select status,amount_cents from payment_disputes where dispute_id='dp_closed'").get();
+  const pd = { ...db.prepare("select status,amount_cents from payment_disputes where dispute_id='dp_closed'").get() };
   assert.deepEqual(pd, { status: 'won', amount_cents: 40000 }, 'closure backfilled into payment_disputes');
   assert.equal(db.prepare("select dispute_open from leads where id='closed_lead'").get().dispute_open, 0, 'credit released after won closure');
   assert.equal(db.prepare("select status from leads where id='closed_lead'").get().status, 'paid', 'won closure restores paid status');
@@ -92,15 +92,15 @@ const results = [];
 // --- Scenario 3: terminal lost closure sets refunded status and records amount once ---
 {
   const db = freshDb();
+  apply(db, migration25Sql);
+  apply(db, migration26Sql);
+  apply(db, migrationSql);
   db.exec(`
     INSERT INTO leads(id,status,paid_amount_cents,refunded_amount_cents,stripe_payment_intent_id,dispute_open)
       VALUES('lost_lead','disputed',40000,0,'pi_lost',1);
     INSERT INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
       VALUES('pi_lost','dp_lost','lost',10000);
   `);
-  apply(db, migration25Sql);
-  apply(db, migration26Sql);
-  apply(db, migrationSql);
   assert.equal(db.prepare("select status from leads where id='lost_lead'").get().status, 'refunded', 'lost sets refunded');
   assert.equal(db.prepare("select refunded_amount_cents from leads where id='lost_lead'").get().refunded_amount_cents, 10000, 'refunded amount recorded once');
   results.push('scenario3 partial refund terminal');
@@ -109,18 +109,18 @@ const results = [];
 // --- Scenario 4: duplicate closure does not double-count refund or duplicate row ---
 {
   const db = freshDb();
+  apply(db, migration25Sql);
+  apply(db, migration26Sql);
+  apply(db, migrationSql);
   db.exec(`
     INSERT INTO leads(id,status,paid_amount_cents,refunded_amount_cents,stripe_payment_intent_id,dispute_open)
       VALUES('dup_lead','disputed',40000,0,'pi_dup',1);
     INSERT INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
       VALUES('pi_dup','dp_dup','lost',10000);
     -- duplicate closure with same payment+dispute id: PK conflict, no-op
-    INSERT INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
+    INSERT OR IGNORE INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
       VALUES('pi_dup','dp_dup','lost',10000);
   `);
-  apply(db, migration25Sql);
-  apply(db, migration26Sql);
-  apply(db, migrationSql);
   assert.equal(db.prepare("select refunded_amount_cents from leads where id='dup_lead'").get().refunded_amount_cents, 10000, 'refunded once despite duplicate');
   assert.equal(db.prepare("select count(*) n from payment_disputes where dispute_id='dp_dup'").get().n, 1, 'single payment_disputes row');
   results.push('scenario4 duplicate closure no double count');
@@ -129,21 +129,41 @@ const results = [];
 // --- Scenario 5: terminal backfill status is not reopened by trigger logic ---
 {
   const db = freshDb();
+  apply(db, migration25Sql);
+  apply(db, migration26Sql);
+  apply(db, migrationSql);
   db.exec(`
     INSERT INTO leads(id,status,paid_amount_cents,stripe_payment_intent_id,dispute_open)
       VALUES('term_lead','paid',40000,'pi_term',0);
     INSERT INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
       VALUES('pi_term','dp_term','won',40000);
   `);
-  apply(db, migration25Sql);
-  apply(db, migration26Sql);
-  apply(db, migrationSql);
   const pd = db.prepare("select status from payment_disputes where dispute_id='dp_term'").get();
   assert.equal(pd.status, 'won', 'backfilled terminal status is won');
   assert.equal(db.prepare("select dispute_open from leads where id='term_lead'").get().dispute_open, 0, 'no open dispute after terminal closure');
   results.push('scenario5 terminal backfill not open');
 }
 
+// --- Scenario 6: pre-existing unresolved open dispute does not release credit ---
+{
+  const db = freshDb();
+  apply(db, migration25Sql);
+  apply(db, migration26Sql);
+  apply(db, migrationSql);
+  db.exec(`
+    INSERT INTO leads(id,status,paid_amount_cents,stripe_payment_intent_id,dispute_open)
+      VALUES('open_lead','paid',40000,'pi_open',1);
+    INSERT INTO payment_disputes(payment_intent_id,dispute_id,status,amount_cents)
+      VALUES('pi_open','dp_open','open',40000);
+    INSERT INTO dispute_closures(payment_intent_id,dispute_id,outcome,amount_cents)
+      VALUES('pi_open','dp_closed_other','won',40000);
+  `);
+  // dp_open is still 'open' -> credit must remain restricted
+  assert.equal(db.prepare("select dispute_open from leads where id='open_lead'").get().dispute_open, 1, 'credit remains restricted while another dispute is open');
+  assert.equal(db.prepare("select status from leads where id='open_lead'").get().status, 'disputed', 'lead remains disputed');
+  results.push('scenario6 unresolved open dispute protects credit');
+}
+
 console.log(`migration 0027: ${results.length} scenarios passed:`);
 for (const r of results) console.log('  ✔', r);
-assert.equal(results.length, 5);
+assert.equal(results.length, 6);

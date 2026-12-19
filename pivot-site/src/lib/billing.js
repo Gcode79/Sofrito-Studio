@@ -753,6 +753,7 @@ async function handleDisputeEvent(env, ctx, event) {
   }
   const status = String(dispute.status || '');
   const won = status === 'won';
+  const isWarning = status === 'warning_closed';
   const providerTerminal = isCreated && ['won', 'lost', 'charge_refunded', 'warning_closed'].includes(status);
 
   // Apply current-payment state independently of ledger ambiguity. An active
@@ -845,7 +846,9 @@ async function handleDisputeEvent(env, ctx, event) {
     ? new Date(dispute.evidence_details.due_by * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '—';
   const openingNotification = isCreated && !providerTerminal;
-  const outcome = openingNotification ? 'opened' : won ? 'WON — funds returned' : 'LOST — funds withdrawn';
+  const outcome = openingNotification ? 'opened'
+    : (won || isWarning) ? 'WON — funds returned'
+    : 'LOST — funds withdrawn';
   // Stripe delivers webhooks at-least-once: the ledger row above is deduped
   // by UNIQUE(source_id) and the lead-status transitions are conditional, so
   // the founder email is the only non-idempotent step - guard it on the
@@ -855,7 +858,7 @@ async function handleDisputeEvent(env, ctx, event) {
     kind: 'email',
     to: env.NOTIFICATION_EMAIL || '',
     template: 'dispute-notify.html',
-    subject: `[Dispute ${openingNotification ? 'opened' : won ? 'won' : 'lost'}] ${lead?.name || '(unmatched — reconcile in Stripe)'} — $${(amountCents / 100).toFixed(2)}`,
+    subject: `[Dispute ${openingNotification ? 'opened' : (won || isWarning) ? 'won' : 'lost'}] ${lead?.name || '(unmatched — reconcile in Stripe)'} — $${(amountCents / 100).toFixed(2)}`,
     data: {
       lead: lead || { name: '(no matching lead — look up in Stripe)', email: '' },
       amount: (amountCents / 100).toFixed(2),
