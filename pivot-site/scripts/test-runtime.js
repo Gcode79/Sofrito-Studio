@@ -1096,15 +1096,25 @@ test('additional closure rollback',async()=>{
 });
 // Historical upgrade regression: pre-0025 dispute rows are keyed by Stripe
 // event id and carry no closure row. A late open/close replay must not
-// double-book or reopen the dispute, and must not rename legacy rows.
-for(const historical of [true,false])test('legacy dispute replay '+historical,async()=>{
+// double-book or reopen the dispute, and must not rename legacy rows. For the
+// pre-upgrade replay the provider confirms the dispute is already terminal;
+// an active created event with the same amount must still restrict credit.
+for(const historical of [true,false])test('legacy dispute replay '+historical,async(t)=>{
  const env=await creditFixture(),db=env.DB.raw;
+ if(historical){
+  env.STRIPE_API_KEY='synthetic';
+  t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(String(url),'https://api.stripe.com/v1/disputes/dp_credit');
+   return Response.json({id:'dp_credit',status:'won',amount:40000});
+  });
+ }
  const send=async(id,type,status)=>{assert.equal((await handleStripeWebhook(await signed(disputeEvent(id,'charge.dispute.'+type,status)),webhookEnv(env),env.ctx)).status,200);await Promise.all(env.tasks.splice(0))};
  await send('evt_a','created','needs_response');await send('evt_b','closed','won');
- if(historical)db.exec("DELETE FROM dispute_closures; UPDATE revenue SET source_id=CASE WHEN amount_cents<0 THEN 'evt_a' ELSE 'evt_b' END;");
+ if(historical)db.exec("DELETE FROM dispute_closures; DELETE FROM payment_disputes; UPDATE revenue SET source_id=CASE WHEN amount_cents<0 THEN 'evt_a' ELSE 'evt_b' END;");
  await send('evt_c','created','needs_response');
  assert.equal(db.prepare("select status,dispute_open from leads where id='buyer'").get().status,'paid');
  assert.equal(db.prepare("select count(*) n,sum(amount_cents) total from revenue").get().n,2);
+ assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
  await send('evt_d','closed','won');
  assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
  assert.equal(db.prepare('select sum(amount_cents) n from revenue').get().n,0);
@@ -1142,6 +1152,12 @@ test('adversarial legacy: unrelated identical dispute cannot claim historical ro
  const env = await creditFixture(), db = env.DB.raw;
  seedLegacyPair(db);
  await okDispute(env, 'evt_new_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_second' });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: true, suspended: true });
+ assert.equal((await triggerFinal(env)).status, 409);
+ assert.deepEqual(db.prepare('select source_id, amount_cents from revenue order by source_id').all().map(r => ({ ...r })), [
+  { source_id: 'evt_old_open', amount_cents: -40000 }, { source_id: 'evt_old_won', amount_cents: 40000 },
+ ]);
  await okDispute(env, 'evt_new_win', 'charge.dispute.closed', 'won', { disputeId: 'dp_second' });
  assert.deepEqual(db.prepare('select source_id, amount_cents from revenue order by source_id').all().map(r => ({ ...r })), [
   { source_id: 'evt_old_open', amount_cents: -40000 }, { source_id: 'evt_old_won', amount_cents: 40000 },
@@ -1167,7 +1183,8 @@ test('adversarial legacy: multiple same-customer disputes do not cross-associate
  const counts = db.prepare('select candidate_count from dispute_reconciliation order by event_id').all().map(r => r.candidate_count);
  assert.deepEqual(counts, [1, 1]);
  assert.equal(db.prepare("select count(*) n from revenue where source_id like 'dispute:%'").get().n, 0);
- assert.equal(db.prepare("select status, dispute_open from leads where id='buyer'").get().status, 'paid');
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: true, suspended: true });
 });
 
 test('adversarial legacy: different customers with identical amounts stay isolated', async () => {
@@ -1266,7 +1283,7 @@ test('adversarial legacy: concurrent webhook execution preserves state', async (
  assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'paid', dispute_open: 0 });
 });
 
-test('adversarial legacy: interrupted reconciliation rolls back and retries', async () => {
+test('current-payment state: interrupted reconciliation retains state, closure rolls back, and retries recover', async () => {
  const env = await creditFixture(), db = env.DB.raw;
  seedLegacyPair(db);
  db.exec("CREATE TRIGGER abort_recon BEFORE INSERT ON dispute_reconciliation WHEN NEW.event_id='evt_fail_open' BEGIN SELECT RAISE(ABORT,'fail_recon'); END;");
@@ -1276,10 +1293,13 @@ test('adversarial legacy: interrupted reconciliation rolls back and retries', as
  assert.equal(failed, 500);
  assert.equal(db.prepare('select count(*) n from dispute_reconciliation').get().n, 0);
  assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: true, suspended: true });
  db.exec('DROP TRIGGER abort_recon');
  await okDispute(env, 'evt_fail_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_fail' });
  assert.equal(db.prepare('select count(*) n from dispute_reconciliation').get().n, 1);
  assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
 
  db.exec("CREATE TRIGGER abort_close BEFORE UPDATE ON leads BEGIN SELECT RAISE(ABORT,'fail_close'); END;");
  let failedClose;
@@ -1289,10 +1309,111 @@ test('adversarial legacy: interrupted reconciliation rolls back and retries', as
  assert.equal(db.prepare("select count(*) n from dispute_reconciliation where event_id='evt_fail_win'").get().n, 0);
  assert.equal(db.prepare("select count(*) n from dispute_closures where dispute_id='dp_fail'").get().n, 0);
  assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
  db.exec('DROP TRIGGER abort_close');
  await okDispute(env, 'evt_fail_win', 'charge.dispute.closed', 'won', { disputeId: 'dp_fail' });
  assert.equal(db.prepare("select count(*) n from dispute_reconciliation where event_id='evt_fail_win'").get().n, 1);
  assert.equal(db.prepare("select count(*) n from dispute_closures where dispute_id='dp_fail'").get().n, 1);
  assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'paid', dispute_open: 0 });
  assert.equal((await resolveSessionCreditCents(env, 'buyer', true)).cents, 40000);
+});
+
+test('current-payment state: genuine dispute against another customer payment stays isolated', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ const paidAt = Math.floor(Date.now() / 1000);
+ db.exec("INSERT INTO leads(id,created_at,name,email,status) VALUES('other','2020','Other','other@example.test','new')");
+ await updateLeadPaidState(env, 'other', paidAt, 40000, 'pi_other');
+ seedLegacyPair(db);
+ await okDispute(env, 'evt_other_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_other', pi: 'pi_other', chargeId: 'ch_other' });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='other'").get() }, { status: 'disputed', dispute_open: 1 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'other', true), { cents: 0, ambiguous: true, suspended: true });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'paid', dispute_open: 0 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
+ assert.deepEqual(db.prepare('select source_id, amount_cents from revenue order by source_id').all().map(r => ({ ...r })), [
+  { source_id: 'evt_old_open', amount_cents: -40000 }, { source_id: 'evt_old_won', amount_cents: 40000 },
+ ]);
+ assert.deepEqual(db.prepare('select event_id, payment_intent_id, outcome from dispute_reconciliation').all().map(r => ({ ...r })), [
+  { event_id: 'evt_other_open', payment_intent_id: 'pi_other', outcome: 'opened' },
+ ]);
+ await okDispute(env, 'evt_other_win', 'charge.dispute.closed', 'won', { disputeId: 'dp_other', pi: 'pi_other', chargeId: 'ch_other' });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='other'").get() }, { status: 'paid', dispute_open: 0 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'other', true), { cents: 40000, ambiguous: false });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
+ assert.deepEqual(db.prepare('select source_id from revenue order by source_id').all().map(r => r.source_id), ['evt_old_open', 'evt_old_won']);
+ assert.equal(db.prepare('select count(*) n from dispute_reconciliation').get().n, 2);
+});
+
+test('current-payment state: multiple disputes against the same payment stay restricted until all close', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ await okDispute(env, 'evt_multi_a_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_multi_a', amount: 10000 });
+ await okDispute(env, 'evt_multi_b_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_multi_b', amount: 40000 });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: true, suspended: true });
+ await okDispute(env, 'evt_multi_a_lost', 'charge.dispute.closed', 'lost', { disputeId: 'dp_multi_a', amount: 10000 });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open, refunded_amount_cents from leads where id='buyer'").get() }, {
+  status: 'disputed', dispute_open: 1, refunded_amount_cents: 10000,
+ });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: true, suspended: true });
+ await okDispute(env, 'evt_multi_b_won', 'charge.dispute.closed', 'won', { disputeId: 'dp_multi_b', amount: 40000 });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open, refunded_amount_cents from leads where id='buyer'").get() }, {
+  status: 'paid', dispute_open: 0, refunded_amount_cents: 10000,
+ });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 30000, ambiguous: false });
+ assert.equal(db.prepare('select count(*) n from dispute_closures').get().n, 2);
+ assert.deepEqual(db.prepare('select dispute_id, status from payment_disputes order by dispute_id').all().map(r => ({ ...r })), [
+  { dispute_id: 'dp_multi_a', status: 'lost' }, { dispute_id: 'dp_multi_b', status: 'won' },
+ ]);
+ assert.deepEqual(db.prepare('select source_id, amount_cents from revenue order by source_id').all().map(r => ({ ...r })), [
+  { source_id: 'dispute:dp_multi_a:opened', amount_cents: -10000 },
+  { source_id: 'dispute:dp_multi_b:opened', amount_cents: -40000 },
+  { source_id: 'dispute:dp_multi_b:won', amount_cents: 40000 },
+ ]);
+});
+
+test('current-payment state: ambiguous historical movement with an active provider dispute restricts credit', async t => {
+ const env = await creditFixture(), db = env.DB.raw;
+ seedLegacyPair(db);
+ env.STRIPE_API_KEY = 'synthetic';
+ let providerPath = '';
+ t.mock.method(globalThis, 'fetch', async url => {
+  providerPath = new URL(String(url)).pathname;
+  return Response.json({ id: 'dp_provider', status: 'needs_response', amount: 40000, charge: { id: 'ch_credit', payment_intent: 'pi_credit' } });
+ });
+ await okDispute(env, 'evt_provider_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_provider' });
+ assert.equal(providerPath, '/v1/disputes/dp_provider');
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 0, ambiguous: true, suspended: true });
+ assert.deepEqual(db.prepare('select source_id from revenue order by source_id').all().map(r => r.source_id), ['evt_old_open', 'evt_old_won']);
+ assert.deepEqual(db.prepare('select event_id, outcome, candidate_count from dispute_reconciliation').all().map(r => ({ ...r })), [
+  { event_id: 'evt_provider_open', outcome: 'opened', candidate_count: 1 },
+ ]);
+ await okDispute(env, 'evt_provider_win', 'charge.dispute.closed', 'won', { disputeId: 'dp_provider' });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'paid', dispute_open: 0 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
+ assert.equal(db.prepare('select count(*) n from dispute_reconciliation').get().n, 2);
+ assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
+});
+
+test('current-payment state: reconciliation failure on closure retains applied state and retries', async () => {
+ const env = await creditFixture(), db = env.DB.raw;
+ seedLegacyPair(db);
+ await okDispute(env, 'evt_close_open', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_close' });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'disputed', dispute_open: 1 });
+ db.exec("CREATE TRIGGER abort_close_recon BEFORE INSERT ON dispute_reconciliation WHEN NEW.event_id='evt_close_fail' BEGIN SELECT RAISE(ABORT,'fail_close_recon'); END;");
+ let failed;
+ try { const res = await sendWebhook(env, makeDispute('evt_close_fail', 'charge.dispute.closed', 'won', { disputeId: 'dp_close' })); failed = res.status; }
+ catch (e) { assert.match(String(e), /fail_close_recon/); failed = 500; }
+ assert.equal(failed, 500);
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'paid', dispute_open: 0 });
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
+ assert.equal(db.prepare("select count(*) n from dispute_reconciliation where event_id='evt_close_fail'").get().n, 0);
+ assert.equal(db.prepare("select count(*) n from dispute_closures where dispute_id='dp_close'").get().n, 1);
+ db.exec('DROP TRIGGER abort_close_recon');
+ await okDispute(env, 'evt_close_fail', 'charge.dispute.closed', 'won', { disputeId: 'dp_close' });
+ assert.deepEqual({ ...db.prepare("select status, dispute_open from leads where id='buyer'").get() }, { status: 'paid', dispute_open: 0 });
+ assert.equal(db.prepare("select count(*) n from dispute_reconciliation where event_id='evt_close_fail'").get().n, 1);
+ assert.equal(db.prepare("select count(*) n from dispute_closures where dispute_id='dp_close'").get().n, 1);
+ assert.equal(db.prepare('select count(*) n from revenue').get().n, 2);
+ assert.deepEqual(await resolveSessionCreditCents(env, 'buyer', true), { cents: 40000, ambiguous: false });
 });
