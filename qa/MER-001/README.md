@@ -19,3 +19,13 @@ Original logs record check success, 24 queue and 24 payment assertions, 37 runti
 scheduler.log records both passes against historical tree 8fa3f2ce71e69b7809d68a7a97af16b051885e8c. Its current studio-PC equivalence is unproven. Do not deploy the scheduler. QA must independently check migrations 0021–0024, payment reconciliation, credit, refunds, disputes, limiter, outbox and delivery. MER-008 requires the isolated full $997 journey.
 
 MER-003 claims.patch is a separate working draft on main. It applies cleanly over v3. Reconcile PRs 29–32 with their owners before integrating. It changes turnaround copy, including the follow-up email, while preserving the 48-hour reschedule rule. No live changes.
+
+## MER-008 local reconciliation supplement
+
+After applying v3 in the disposable checkout and installing dependencies as above, from its root, append the supplemental test once to reuse the runtime fixtures.
+
+    cat qa/MER-001/journey.mjs >> pivot-site/scripts/test-runtime.js
+    cd pivot-site
+    node --test --test-name-pattern='^MER-008' scripts/test-runtime.js
+
+journey.log records one passing integrated simulation. Live-mode event flags are synthetic data inside an in-memory test with mocked network calls. A quiz lead is created, operator linkage and project approval are simulated, then the signed session and invoice event handlers, invoice trigger, credit resolver and migrated monthly revenue view run together. Session $400 plus $597 final invoice yields $997. A $100 refund leaves $897 net and $300 retained session credit. Each event is delivered twice. Counts remain two original transactions and one refund. This does not exercise the actual application decision, approval, Stripe provider, mail delivery, final fulfillment or production.
