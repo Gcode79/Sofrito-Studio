@@ -954,14 +954,25 @@ test('unmatched dispute cannot create misleading financial records on any lead',
   // Unmatched dispute (no PI, no lead)
   await okDispute(env, 'evt_unmatched_financial', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched_financial', pi: '', chargeId: '', amount: 40000 });
   
-  // 1. Verify revenue row created for the unmatched dispute (contra ledger entry)
-  const revenueRow = db.prepare("select * from revenue where source_id LIKE '%dispute:dp_unmatched_financial%'").get();
-  assert.ok(revenueRow, 'revenue row created');
+  // 1. Verify revenue row created (contra ledger entry) with exact identity
+  const revenueRow = db.prepare("select * from revenue where source_id='dispute:dp_unmatched_financial:opened'").get();
+  assert.ok(revenueRow, 'movement key revenue row recorded once');
   assert.equal(revenueRow.project_id, null, 'no lead-specific revenue row');
+  assert.equal(revenueRow.amount_cents, -40000, 'contra entry has correct negative amount');
+  assert.equal(revenueRow.currency, 'usd', 'contra entry has correct currency');
+  assert.equal(revenueRow.description, 'dispute opened', 'contra entry has correct ledger classification');
   
-  // 2. Verify buyer status and paid_amount untouched
+  // 2. Verify reconciliation record is actionable and correct
+  const rec = db.prepare("select * from dispute_reconciliation where dispute_id='dp_unmatched_financial'").get();
+  assert.ok(!rec, 'should NOT be routed to reconciliation for valid financial contra-entry');
+  
+  // 3. Verify buyer status and paid_amount untouched
   assert.equal(db.prepare("select paid_amount_cents from leads where id='buyer'").get().paid_amount_cents, 40000, 'buyer paid amount untouched');
   assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'paid', 'buyer status untouched');
+  
+  // 4. Verify redelivery idempotency (no duplicate revenue row)
+  await okDispute(env, 'evt_unmatched_financial', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_unmatched_financial', pi: '', chargeId: '' });
+  assert.equal(db.prepare("select count(*) n from revenue where source_id='dispute:dp_unmatched_financial:opened'").get().n, 1, 'redelivery does not duplicate movement row');
 });
 
 test('provider failure: Stripe API lookup failures are logged and do not block handler', async t => {
