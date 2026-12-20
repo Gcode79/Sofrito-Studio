@@ -651,7 +651,10 @@ async function insertRevenue(env, ctx, row, lead = null) {
 // amount folds into refunded_amount_cents, voiding that credit.
 async function handleDisputeEvent(env, ctx, event) {
   let dispute = event.data.object || {};
-  const isCreated = event.type === 'charge.dispute.created';
+  // An inquiry escalating to a real dispute can arrive as an update.
+  // Movement keys are dispute-scoped, so ordinary updates cannot debit twice.
+  const isCreated = event.type !== 'charge.dispute.closed';
+  const inquiry = String(dispute.status || '').startsWith('warning_');
   if (!dispute.id) throw new Error('Missing dispute identity');
   const occurredAt = new Date(event.created * 1000).toISOString();
 
@@ -732,7 +735,7 @@ async function handleDisputeEvent(env, ctx, event) {
 
   let amountCents = Number(dispute.amount || 0);
   let ambiguousCandidates = 0;
-  if (isCreated) {
+  if (isCreated && !inquiry) {
     ambiguousCandidates = await legacyMovementCount(-amountCents, false);
     // Only when the ledger match is ambiguous and no terminal closure is on
     // record can a late created notification be mistaken for a new dispute.
@@ -753,14 +756,16 @@ async function handleDisputeEvent(env, ctx, event) {
   }
   const status = String(dispute.status || '');
   const won = status === 'won';
-  const isWarning = status === 'warning_closed';
+  const isWarning = inquiry || status.startsWith('warning_');
   const providerTerminal = isCreated && ['won', 'lost', 'charge_refunded', 'warning_closed'].includes(status);
 
   // Apply current-payment state independently of ledger ambiguity. An active
   // event opens the dispute against its payment; a terminal event records the
   // closure, whose trigger updates payment_disputes and the lead's credit
   // basis. A closure already on record is never reopened by a late opening.
-  if (!isCreated || providerTerminal) {
+  if (isWarning) {
+    // Inquiry only. Notify below without changing credit or moving money.
+  } else if (!isCreated || providerTerminal) {
     if (paymentIntentId) {
       await env.DB.prepare(
         `INSERT INTO dispute_closures(payment_intent_id, dispute_id, outcome, amount_cents)
@@ -797,7 +802,7 @@ async function handleDisputeEvent(env, ctx, event) {
   // state. If reconciliation fails, the payment remains correctly restricted
   // or closed and Stripe's retry can queue the historical event without
   // partial state rollback. Ambiguous legacy rows are never modified.
-  if (isCreated) {
+  if (isCreated && !isWarning) {
     if (ambiguousCandidates) {
       console.error('ambiguous legacy dispute ledger movement; routed to reconciliation', dispute.id, 'candidates', ambiguousCandidates);
       await env.DB.prepare(
@@ -846,7 +851,7 @@ async function handleDisputeEvent(env, ctx, event) {
     ? new Date(dispute.evidence_details.due_by * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '—';
   const openingNotification = isCreated && !providerTerminal;
-  const outcome = openingNotification ? 'opened'
+  const outcome = isWarning ? 'Inquiry — no funds moved' : openingNotification ? 'opened'
     : (won || isWarning) ? 'WON — funds returned'
     : 'LOST — funds withdrawn';
   // Stripe delivers webhooks at-least-once: the ledger row above is deduped
@@ -858,7 +863,7 @@ async function handleDisputeEvent(env, ctx, event) {
     kind: 'email',
     to: env.NOTIFICATION_EMAIL || '',
     template: 'dispute-notify.html',
-    subject: `[Dispute ${openingNotification ? 'opened' : (won || isWarning) ? 'won' : 'lost'}] ${lead?.name || '(unmatched — reconcile in Stripe)'} — $${(amountCents / 100).toFixed(2)}`,
+    subject: `[Dispute ${isWarning ? 'inquiry' : openingNotification ? 'opened' : (won || isWarning) ? 'won' : 'lost'}] ${lead?.name || '(unmatched — reconcile in Stripe)'} — $${(amountCents / 100).toFixed(2)}`,
     data: {
       lead: lead || { name: '(no matching lead — look up in Stripe)', email: '' },
       amount: (amountCents / 100).toFixed(2),
@@ -942,7 +947,8 @@ async function handleStripeWebhook(request, env, ctx) {
   // founder alert. NOTE: these events only arrive if charge.dispute.*
   // is subscribed on the Stripe endpoint — that subscription is on the
   // Dashboard side.
-  if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.closed') {
+  if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.closed' ||
+      (event.type === 'charge.dispute.updated' && ['needs_response','under_review'].includes(event.data.object.status))) {
     const live = event.livemode === true;
     if (live) {
       await handleDisputeEvent(env, ctx, event);
