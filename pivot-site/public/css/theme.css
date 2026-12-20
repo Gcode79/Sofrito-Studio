@@ -29,8 +29,8 @@ html.light .text-zinc-300 { color: #3f3f46; }
 html.light .text-zinc-400 { color: #52525b; }
 html.light .text-zinc-600 { color: #52525b; }
 /* text-zinc-500 is readable on both themes; left alone. */
-/* Lift the light oranges so links keep contrast on paper. */
-html.light .text-orange-400 { color: #ea580c; }
+/* Darken orange text in light mode for readable contrast on warm paper. */
+html.light .text-orange-400 { color: #c2410c; }
 html.light .text-orange-300 { color: #c2410c; }
 html.light .text-red-400 { color: #dc2626; }
 
