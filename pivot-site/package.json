@@ -5,6 +5,8 @@
   "type": "module",
   "description": "Sofrito Studio pivot site — Cloudflare Workers edge + D1 + KV + Queues.",
   "scripts": {
+    "preinstall": "node scripts/verify-repo-context.mjs",
+    "prebuild:css": "node scripts/verify-repo-context.mjs",
     "dev": "wrangler dev --local --persist",
     "build:css": "tailwindcss -i build-input.css -o public/css/app.css --minify",
     "deploy": "wrangler deploy --config wrangler.toml",

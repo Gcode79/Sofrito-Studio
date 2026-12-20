@@ -10,7 +10,7 @@ From the repository root, use the locked dependencies and a disposable local D1 
 
 ```sh
 cd pivot-site
-npm ci
+node scripts/safe-npm.mjs ci
 npm run check
 npm run test:queue
 npm run test:payments
