@@ -204,7 +204,7 @@
     document.body.appendChild(card);
     var bodySlot = card.querySelector(".fs-card-body");
     var closeBtn = card.querySelector(".fs-close");
-    var lastInvoker = null, isOpen = false, focusTimer = null;
+    var lastInvoker = null, isOpen = false, background = [];
 
     function openCard(invoker){
       if (isOpen) return;
@@ -216,17 +216,17 @@
       scrim.classList.add("open");
       card.classList.add("open");
       document.body.classList.add("fs-locked");
-      var first = formContainer.querySelector("input, select, textarea, button");
-      focusTimer = setTimeout(function(){
-        focusTimer = null;
-        if (isOpen) (first || closeBtn).focus({ preventScroll: true });
-      }, reduced ? 0 : 380);
+      background = Array.from(document.body.children).filter(function(el){
+        return el !== card && el !== scrim && !el.inert && !el.matches("script, style, link");
+      });
+      background.forEach(function(el){ el.inert = true; });
+      closeBtn.focus({ preventScroll: true });
     }
     function closeCard(){
       if (!isOpen) return;
       isOpen = false;
-      clearTimeout(focusTimer);
-      focusTimer = null;
+      background.forEach(function(el){ el.inert = false; });
+      background = [];
       scrim.classList.remove("open");
       card.classList.remove("open");
       document.body.classList.remove("fs-locked");
