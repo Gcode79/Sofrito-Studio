@@ -1,0 +1,14 @@
+[repo-context] OK /workspace/work/sof-controls/pivot-site 6987e5386cfba6c0a9a9ac64f042d60450c64b89
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> sofrito-studio-site@1.0.0 preinstall
+> node scripts/verify-repo-context.mjs
+
+[repo-context] OK /workspace/work/sof-controls/pivot-site 6987e5386cfba6c0a9a9ac64f042d60450c64b89
+
+added 198 packages in 38s
+npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.1 (postinstall: node install.js)
+npm warn install-scripts   workerd@1.20260903.1 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.

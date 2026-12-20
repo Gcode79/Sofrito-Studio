@@ -1,0 +1,17 @@
+✔ legitimate worktree package (529.871883ms)
+✔ wrong context .. (384.118331ms)
+✔ wrong context src (778.269508ms)
+✔ wrong context scripts (796.395095ms)
+✔ different lifecycle origin (698.508241ms)
+✔ CI identity mismatch (1308.637109ms)
+✔ reject run build:css --ignore-scripts=true (954.922916ms)
+✔ reject run build:css --prefix .. (1175.444274ms)
+✔ reject exec --help (868.982204ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8887.022759

@@ -1,0 +1,187 @@
++ git rev-parse HEAD
+806bd053da84d888fb3a5eb69ff46382043e0113
++ git status --short
++ node scripts/verify-repo-context.mjs
+[repo-context] OK /workspace/work/sof-controls/pivot-site 806bd053da84d888fb3a5eb69ff46382043e0113
++ npm run check
+
+> sofrito-studio-site@1.0.0 check
+> npm run lint && node --check src/worker.js && node --check src/lib/pure.js && node --check src/lib/http.js && node --check src/lib/email.js && node --check src/lib/billing.js && node --check src/lib/booking.js && node --check src/lib/automations.js && node --check scripts/ai-lib.js && node --check scripts/generate-blog-post.js && node --check scripts/generate-social-batch.js && node --check scripts/generate-newsletter.js && node --check scripts/generate-case-study.js && node --check scripts/smoke-test-apis.js && node --check public/js/site.js && node --check scripts/test-queue.js && node --check scripts/test-payments.js && node --check scripts/html-loader.mjs && node --check src/lib/outbox.js && node --check scripts/test-runtime.js
+
+
+> sofrito-studio-site@1.0.0 lint
+> eslint src scripts
+
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ npm run test:queue
+
+> sofrito-studio-site@1.0.0 test:queue
+> node scripts/test-queue.js
+
+
+24 assertions passed.
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ npm run test:payments
+
+> sofrito-studio-site@1.0.0 test:payments
+> node scripts/test-payments.js
+
+24 assertions passed.
++ npm run test:runtime
+
+> sofrito-studio-site@1.0.0 test:runtime
+> node --test scripts/test-runtime.js
+
+✔ migrations and signed webhook entry points work; test events cannot mutate data (87.836724ms)
+✔ stream limits count UTF-8 bytes and cancel oversized bodies (5.117728ms)
+✔ qualifying automation and TikTok tracking resolve their dependencies (47.114015ms)
+✔ invoice retry resumes saved invoice and does not duplicate its line (9.960443ms)
+✔ refund affects only the matching current payment, never another same-email purchase (21.156351ms)
+email outbox dispatch failed fe4e60039318bd265697e4ad1ad52e480f62779aafc9ecc04e69985ffab17aed
+✔ outbox recovers partial dispatch with stable identities and suppresses sent redelivery (41.806853ms)
+✔ scheduler rejects unauthorized requests, future dates and drafts; claims once under concurrency (72.59029ms)
+✔ scheduler retains claim after uncertain provider outcome (30.283372ms)
+invoice send ambiguous, requires manual verification in_open
+invoice send ambiguous, requires manual verification in_ambig
+✔ paid checkout handler persists both deliveries and safely replays the event (48.707261ms)
+✔ CR1 blocker: legacy pending invoice reconciles via metadata instead of duplicating (6.161314ms)
+✔ CR2: sent delivery status is terminal, failure update cannot overwrite it (34.649318ms)
+✔ CR3: resuming an already-paid invoice returns paid status (0.674333ms)
+✔ CR4: resuming an open invoice does not re-send (1.581001ms)
+✔ CR5: ambiguous open resume returns reconciliation-required, not sent (2.793708ms)
+✔ CR6: v2 row with transient failure retries creation, never hits legacy path (40.576424ms)
+✔ CR7: paid resume persists Stripe paid_at to invoice row (24.237133ms)
+✔ CR8: retry with conflicting honor_expired_credit is rejected, amount locked (30.292587ms)
+✔ concurrent quiz submissions persist one lead and publish one confirmation and CRM event (77.142777ms)
+✔ contact submissions notify the owner; test-mode quiz leads stay silent (36.856284ms)
+✔ contact intake requires Turnstile for new submissions and rejects unkeyed standalone submissions (38.268506ms)
+email outbox dispatch failed f4fa157f8adc368704ccd481ed93608695f194a0b9c03868a104d0f3bfeb532b
+✔ intake notifications persist to the outbox and recover when a queue send fails (48.488808ms)
+✔ founding application mails through the outbox and a reapplication preserves stored notes (39.556081ms)
+email sweep: 1 row(s) stuck in 'queued' past 6h marked failed (class: stuck_queued)
+✔ quiz retains answers across storage failure and lost receipt, confirming only one persisted lead (45.192915ms)
+✔ a successful HTTP status without a persisted quiz receipt keeps the form retryable (14.686261ms)
+✔ the published /quiz path serves the standalone quiz for GET and HEAD (42.07484ms)
+✔ standalone quiz analytics drop submitted fields and isolate marked QA traffic (5.551241ms)
+✔ email tracking pairs the log id; the stale-queued sweep surfaces stuck rows as their own failure class (42.588383ms)
+✔ contact IP limiter degrades to the KV counter when the D1 counter fails (116.241631ms)
+✔ credit basis: a fully refunded session payment yields no credit (69.282116ms)
+✔ credit basis: a partial refund reduces the credit to the retained amount (465.901881ms)
+✔ credit basis: an open dispute suspends the credit; closing won restores it (40.247119ms)
+✔ credit basis: a dispute closed lost voids the credit like a refund (38.230364ms)
+✔ credit basis: an out-of-order older refund event cannot reduce the recorded basis (22.843193ms)
+✔ credit basis: migration 0024 backfills pre-0023 refunded and disputed rows (16.678421ms)
+✔ credit basis: a non-schema basis read failure is ambiguous and authorizes no credit (17.238212ms)
+✔ credit basis: the pre-schema (no such column) read still takes the legacy fallback (20.76395ms)
+dispute could not be matched to a lead by payment intent dp_old pi_original
+✔ payment identity: rotated payment intent keeps disputes isolated to the original lead (46.570776ms)
+dispute could not be matched to a lead by payment intent dp_unmatched (none)
+✔ payment identity: missing payment intent preserves current-payment credit while recording unmatched movement (46.714832ms)
+dispute could not be matched to a lead by payment intent dp_unmatched_no_pi (none)
+✔ unmatched dispute cannot affect another customer's credit or status (45.078664ms)
+dispute could not be matched to a lead by payment intent dp_unmatched_ambiguous (none)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_unmatched_ambiguous candidates 1
+✔ unmatched dispute cannot disappear without an actionable reconciliation record (32.999084ms)
+dispute could not be matched to a lead by payment intent dp_unmatched_financial (none)
+dispute could not be matched to a lead by payment intent dp_unmatched_financial (none)
+✔ unmatched dispute cannot create misleading financial records on any lead (29.369179ms)
+✔ provider failure: Stripe API lookup failures are logged and do not block handler (26.897856ms)
+✔ terminal classification: varied Stripe terminal outcomes correctly close disputes (46.331993ms)
+dispute could not be matched to a lead by payment intent dp_pi_credit pi_credit
+✔ credit basis: a dispute against a previous payment cannot touch the repurchased basis (39.950719ms)
+✔ credit basis: the dispute basis write itself is bound to payment identity (resolve/write race) (41.010626ms)
+✔ contact IP limiter KV fallback names an unparseable stored value as counter corruption (50.399334ms)
+✔ MER-008 local inquiry, session, final invoice, replay and refund reconcile (62.581468ms)
+[Object: null prototype] { status: 'paid', dispute_open: 0 }
+✔ late created after won (51.416286ms)
+initial 500
+retry 201
+✔ outbox write failure then receipt recovery (32.28175ms)
+✔ additional different delivery id (38.568677ms)
+✔ additional conflicting test receipt (24.826384ms)
+✔ additional transaction rollback (27.630587ms)
+✔ additional closure rollback (32.804896ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_credit candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_credit candidates 1
+✔ legacy dispute replay true (62.985245ms)
+✔ legacy dispute replay false (45.410032ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_second candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_second candidates 1
+✔ adversarial legacy: unrelated identical dispute cannot claim historical rows (27.134381ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_new_small candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_new_large candidates 1
+✔ adversarial legacy: multiple same-customer disputes do not cross-associate (25.015037ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_buyer candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_buyer candidates 1
+✔ adversarial legacy: different customers with identical amounts stay isolated (24.237398ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_new_small candidates 1
+✔ adversarial legacy: partial refunds sharing dispute values are not candidates (37.423632ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_multi candidates 2
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_multi candidates 2
+✔ adversarial legacy: multiple eligible historical rows are preserved (56.13114ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_missing candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_conflict candidates 1
+✔ adversarial legacy: missing and conflicting historical identifiers are preserved (80.020508ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_late candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_late candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_late candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_late candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_late candidates 1
+✔ adversarial legacy: repeated and reordered events stay idempotent (91.931949ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_conc candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_conc candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_conc candidates 1
+✔ adversarial legacy: concurrent webhook execution preserves state (58.47928ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_fail candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_fail candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_fail candidates 1
+✔ current-payment state: interrupted reconciliation retains state, closure rolls back, and retries recover (47.314143ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_other candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_other candidates 1
+✔ current-payment state: genuine dispute against another customer payment stays isolated (35.408844ms)
+✔ current-payment state: multiple disputes against the same payment stay restricted until all close (41.24881ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_provider candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_provider candidates 1
+✔ current-payment state: ambiguous historical movement with an active provider dispute restricts credit (38.408837ms)
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_close candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_close candidates 1
+ambiguous legacy dispute ledger movement; routed to reconciliation dp_close candidates 1
+✔ current-payment state: reconciliation failure on closure retains applied state and retries (38.866881ms)
+✔ provider failure: timeout during lookup does not block closure recording (23.475869ms)
+✔ provider failure: Stripe API lookup failures are logged and do not block handler (37.292595ms)
+✔ provider failure: malformed provider response is ignored (77.421511ms)
+✔ independent warning (44.779204ms)
+✔ independent historical open (48.841158ms)
+✔ inquiry escalation debits once and a win balances it (41.559902ms)
+✔ 0028 preserves historical hold through a new open and win (34.315632ms)
+✔ independent mixed upgrade (270.924723ms)
+✔ independent status only upgrade (46.121731ms)
+ℹ tests 77
+ℹ suites 0
+ℹ pass 77
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4141.604596
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ git status --short
++ git rev-parse HEAD
+806bd053da84d888fb3a5eb69ff46382043e0113

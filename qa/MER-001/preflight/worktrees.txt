@@ -1,0 +1,85 @@
+Repository sof-hold
+worktree /workspace/work/Sofrito-Studio
+HEAD 82f065e02f0deb4741c2dacda3395a7023b17949
+branch refs/heads/main
+clean
+worktree /workspace/work/claims
+HEAD 82f065e02f0deb4741c2dacda3395a7023b17949
+branch refs/heads/codex/mer-003-claims
+M pivot-site/public/alternatives.html
+ M pivot-site/public/cottage-food-brand-identity.html
+ M pivot-site/public/demos/cocina-de-fuego.html
+ M pivot-site/public/demos/mamas-sofrito.html
+ M pivot-site/public/demos/smoke-and-steel.html
+ M pivot-site/public/food-truck-branding.html
+ M pivot-site/public/index.html
+ M pivot-site/public/partners.html
+ M pivot-site/public/pos-locked-websites.html
+ M pivot-site/public/specialty-food-websites.html
+ M pivot-site/public/terms.html
+ M pivot-site/src/emails/follow-up-day1.html
+ M pivot-site/src/lib/http.js
+worktree /workspace/work/sof-controls
+HEAD e516e9073e0c331a83638545e152826d06f01d05
+branch refs/heads/codex/sofrito-preflight
+clean
+worktree /workspace/work/sof-diff
+HEAD 82f065e02f0deb4741c2dacda3395a7023b17949
+detached
+A  pivot-site/migrations/0021_revenue_net_views.sql
+A  pivot-site/migrations/0022_rate_limit_counters.sql
+A  pivot-site/migrations/0023_credit_basis.sql
+A  pivot-site/migrations/0024_backfill_credit_basis.sql
+M  pivot-site/public/index.html
+M  pivot-site/public/quiz.html
+M  pivot-site/scripts/test-runtime.js
+M  pivot-site/src/lib/automations.js
+M  pivot-site/src/lib/billing.js
+M  pivot-site/src/lib/booking.js
+M  pivot-site/src/lib/email.js
+M  pivot-site/src/lib/outbox.js
+M  pivot-site/src/worker.js
+worktree /workspace/work/sof-history
+HEAD 4be550c6d0dd43de6f95e1cde4f967b94d968493
+branch refs/heads/codex/mer-001-history
+M pivot-site/src/lib/billing.js
+ M pivot-site/src/lib/email.js
+?? pivot-site/scripts/reconcile-disputes.js
+?? pivot-site/src/lib/disputeHistory.js
+worktree /workspace/work/sof-hold
+HEAD e7e063fdd7b0a6238bf2cd2e87629f542cf38fec
+branch refs/heads/codex/mer-001-history-qa
+?? pivot-site/node_modules
+worktree /workspace/work/sof-openqa
+HEAD 2c7e714af2eaa01b08b10677cf016ec57e6d4897
+detached
+?? pivot-site/node_modules
+worktree /workspace/work/sof-portfolio
+HEAD 44fa714f338021fdf06a8dd6e5587b5d8b76045f
+branch refs/heads/codex/mer-101-portfolio
+clean
+worktree /workspace/work/sof-qa
+HEAD adb03247746f2c975d48a5e2d8cd8a22ae2bc0ca
+branch refs/heads/codex/mer-001-qa-evidence
+clean
+worktree /workspace/work/sof-release
+HEAD c6f7a82efc1988c8a3addc77f0e3033abd7d1ea5
+branch refs/heads/codex/mer-001-reviewed
+clean
+worktree /workspace/work/sof-replay
+HEAD 414b8012ed2d71622de419b52190db512f4ff0b4
+detached
+M pivot-site/public/index.html
+ M pivot-site/public/quiz.html
+ M pivot-site/scripts/test-runtime.js
+ M pivot-site/src/lib/automations.js
+ M pivot-site/src/lib/billing.js
+ M pivot-site/src/lib/booking.js
+ M pivot-site/src/lib/email.js
+ M pivot-site/src/lib/outbox.js
+ M pivot-site/src/worker.js
+?? pivot-site/migrations/0021_revenue_net_views.sql
+?? pivot-site/migrations/0022_rate_limit_counters.sql
+?? pivot-site/migrations/0023_credit_basis.sql
+?? pivot-site/migrations/0024_backfill_credit_basis.sql
+remote heads 36

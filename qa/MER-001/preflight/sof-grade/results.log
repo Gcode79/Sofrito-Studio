@@ -1,0 +1,51 @@
+806bd053da84d888fb3a5eb69ff46382043e0113
+v24.22.3
+e516e9073e0c331a83638545e152826d06f01d05
+040000 tree f1bb7c2119cabbd37271f9e7b78783ad76fcfd6e	migrations
+040000 tree 46d80d175daaa6e508d828daf75976fde283ff0a	public
+100644 blob 1054ed171b3394d88a3edc8f352b04fa5caca335	schema.sql
+100644 blob 810fc22e056cc7b0be949051ce3985ca535522c0	scripts/test-runtime.js
+040000 tree 2078bffe2eb1513a6dbd14398740f3b71382cc21	src
+100644 blob 119a1ad7a8a2dc84d5c40db15cdc96b6f4e699dc	wrangler.toml
+e7e063fdd7b0a6238bf2cd2e87629f542cf38fec
+040000 tree f1bb7c2119cabbd37271f9e7b78783ad76fcfd6e	migrations
+040000 tree f3180145c2ecdeee60a12b5393b4fe0a06596b3f	public
+100644 blob 1054ed171b3394d88a3edc8f352b04fa5caca335	schema.sql
+100644 blob 810fc22e056cc7b0be949051ce3985ca535522c0	scripts/test-runtime.js
+040000 tree 2078bffe2eb1513a6dbd14398740f3b71382cc21	src
+100644 blob 119a1ad7a8a2dc84d5c40db15cdc96b6f4e699dc	wrangler.toml
+806bd053da84d888fb3a5eb69ff46382043e0113
+040000 tree f1bb7c2119cabbd37271f9e7b78783ad76fcfd6e	migrations
+040000 tree f3180145c2ecdeee60a12b5393b4fe0a06596b3f	public
+100644 blob 1054ed171b3394d88a3edc8f352b04fa5caca335	schema.sql
+100644 blob 810fc22e056cc7b0be949051ce3985ca535522c0	scripts/test-runtime.js
+040000 tree 2078bffe2eb1513a6dbd14398740f3b71382cc21	src
+100644 blob 119a1ad7a8a2dc84d5c40db15cdc96b6f4e699dc	wrangler.toml
+ .github/workflows/ci.yml                   |  4 +++-
+ completion_checkpoint.md                   | 23 +++++++++++++++++++++
+ ops/sops/standalone-quiz.md                |  2 +-
+ pivot-site/package-lock.json               |  1 +
+ pivot-site/package.json                    |  2 ++
+ pivot-site/scripts/repo-context.json       |  5 +++++
+ pivot-site/scripts/safe-npm.mjs            | 13 ++++++++++++
+ pivot-site/scripts/test-repo-context.mjs   | 17 +++++++++++++++
+ pivot-site/scripts/verify-repo-context.mjs | 33 ++++++++++++++++++++++++++++++
+ 9 files changed, 98 insertions(+), 2 deletions(-)
+24 assertions passed.
+✔ legitimate worktree package (563.319457ms)
+✔ wrong context .. (320.871754ms)
+✔ wrong context src (238.913601ms)
+✔ wrong context scripts (398.677024ms)
+✔ different lifecycle origin (197.134331ms)
+✔ CI identity mismatch (240.694319ms)
+✔ reject run build:css --ignore-scripts=true (207.923536ms)
+✔ reject run build:css --prefix .. (401.830689ms)
+✔ reject exec --help (390.969534ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3810.109941

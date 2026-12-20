@@ -1,0 +1,158 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 68847b6..5200f52 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -28,7 +28,9 @@ jobs:
+           cache-dependency-path: pivot-site/package-lock.json
+ 
+       - name: Install dependencies
+-        run: npm ci
++        run: |
++          node --test scripts/test-repo-context.mjs
++          node scripts/safe-npm.mjs ci
+ 
+       - name: Syntax check
+         run: npm run check
+diff --git a/ops/sops/standalone-quiz.md b/ops/sops/standalone-quiz.md
+index 36a4c7b..2c71290 100644
+--- a/ops/sops/standalone-quiz.md
++++ b/ops/sops/standalone-quiz.md
+@@ -10,7 +10,7 @@ From the repository root, use the locked dependencies and a disposable local D1
+ 
+ ```sh
+ cd pivot-site
+-npm ci
++node scripts/safe-npm.mjs ci
+ npm run check
+ npm run test:queue
+ npm run test:payments
+diff --git a/pivot-site/package-lock.json b/pivot-site/package-lock.json
+index e230e21..8c3327d 100644
+--- a/pivot-site/package-lock.json
++++ b/pivot-site/package-lock.json
+@@ -7,6 +7,7 @@
+     "": {
+       "name": "sofrito-studio-site",
+       "version": "1.0.0",
++      "hasInstallScript": true,
+       "devDependencies": {
+         "@tailwindcss/typography": "^0.5.20",
+         "eslint": "^9.39.2",
+diff --git a/pivot-site/package.json b/pivot-site/package.json
+index ba62b35..e036928 100644
+--- a/pivot-site/package.json
++++ b/pivot-site/package.json
+@@ -5,6 +5,8 @@
+   "type": "module",
+   "description": "Sofrito Studio pivot site — Cloudflare Workers edge + D1 + KV + Queues.",
+   "scripts": {
++    "preinstall": "node scripts/verify-repo-context.mjs",
++    "prebuild:css": "node scripts/verify-repo-context.mjs",
+     "dev": "wrangler dev --local --persist",
+     "build:css": "tailwindcss -i build-input.css -o public/css/app.css --minify",
+     "deploy": "wrangler deploy --config wrangler.toml",
+diff --git a/pivot-site/public/index.html b/pivot-site/public/index.html
+index 09793bf..7e2619b 100644
+--- a/pivot-site/public/index.html
++++ b/pivot-site/public/index.html
+@@ -451,7 +451,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
+       <picture><source media="(max-width:760px)" srcset="/images/portfolio/mise-portal-mobile.jpg"><img class="pf-img pf-cell" loading="lazy" decoding="async" src="/images/portfolio/mise-portal.jpg" alt="Mise Portal — live site screenshot"></picture>
+       <div class="pf-cap">
+       <p class="pf-cat">SAAS PLATFORM</p><h3 class="pf-name">Mise Portal</h3>
+-      <p class="pf-line">Bookings, contracts, payments, and client files in one calm workspace — the client portal creative studios deserve.</p>
++      <p class="pf-line">A client portal for creative studios. Clients can sign contracts, pay invoices, and access project files in one place.</p>
+       <a class="pf-link" href="https://miseportal.com" target="_blank" rel="noopener">View live site &#8594;</a>
+       <p class="pf-disc">In-house project — designed and built by Sofrito Studio.</p>
+     </div>
+diff --git a/pivot-site/scripts/repo-context.json b/pivot-site/scripts/repo-context.json
+new file mode 100644
+index 0000000..90d3b32
+--- /dev/null
++++ b/pivot-site/scripts/repo-context.json
+@@ -0,0 +1,5 @@
++{
++  "packageName": "sofrito-studio-site",
++  "repository": "Gcode79/Sofrito-Studio",
++  "packagePath": "pivot-site"
++}
+diff --git a/pivot-site/scripts/safe-npm.mjs b/pivot-site/scripts/safe-npm.mjs
+new file mode 100644
+index 0000000..9fd608d
+--- /dev/null
++++ b/pivot-site/scripts/safe-npm.mjs
+@@ -0,0 +1,13 @@
++// Restrict the 28fc7cb wrapper to deterministic installs and the CSS build.
++// No arbitrary npm arguments, prefix overrides, shell fragments or lifecycle suppression.
++import './verify-repo-context.mjs';
++import { spawnSync } from 'node:child_process';
++const requested = JSON.stringify(process.argv.slice(2));
++const args = [['ci'],['run','build:css']].find(command => JSON.stringify(command) === requested);
++if (!args || Object.keys(process.env).some(k => /^npm_config_(global|workspace|workspaces|ignore_scripts)$/i.test(k))) {
++  console.error('Use node scripts/safe-npm.mjs ci or run build:css without npm overrides');
++  process.exit(2);
++}
++const result = spawnSync('npm', [...args,'--ignore-scripts=false','--global=false','--workspaces=false'],
++  {env:Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "npm_config_prefix")), stdio:'inherit', shell:process.platform === 'win32'});
++process.exit(result.status ?? 1);
+diff --git a/pivot-site/scripts/test-repo-context.mjs b/pivot-site/scripts/test-repo-context.mjs
+new file mode 100644
+index 0000000..4b48e9a
+--- /dev/null
++++ b/pivot-site/scripts/test-repo-context.mjs
+@@ -0,0 +1,17 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { spawnSync } from 'node:child_process';
++import { resolve } from 'node:path';
++
++const probe = (cwd, env = {}, args = []) => spawnSync(process.execPath, [
++  resolve('scripts', args.length ? 'safe-npm.mjs' : 'verify-repo-context.mjs'), ...args
++], { cwd, env:{...process.env,...env}, encoding:'utf8' });
++test('legitimate worktree package', () => assert.equal(probe('.').status, 0));
++for (const cwd of ['..','src','scripts']) {
++  test('wrong context '+cwd, () => assert.equal(probe(cwd).status, 1));
++}
++test('different lifecycle origin', () => assert.equal(probe('.', {INIT_CWD:resolve('..')}).status, 1));
++test('CI identity mismatch', () => assert.equal(probe('.', {GITHUB_ACTIONS:'true',GITHUB_SHA:'different'}).status, 1));
++for (const args of [['run','build:css','--ignore-scripts=true'],['run','build:css','--prefix','..'],['exec','--help']]) {
++  test('reject '+args.join(' '), () => assert.equal(probe('.',{},args).status,2));
++}
+diff --git a/pivot-site/scripts/verify-repo-context.mjs b/pivot-site/scripts/verify-repo-context.mjs
+new file mode 100644
+index 0000000..5c93cb8
+--- /dev/null
++++ b/pivot-site/scripts/verify-repo-context.mjs
+@@ -0,0 +1,33 @@
++// Nested package adaptation of Mise 28fc7cb. Validate before npm can replace node_modules.
++import { readFileSync, realpathSync, lstatSync } from 'node:fs';
++import { execFileSync } from 'node:child_process';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const fail = (reason) => {
++  console.error('[repo-context] Refusing operation:', reason);
++  process.exit(1);
++};
++const read = path => JSON.parse(readFileSync(path, 'utf8'));
++const git = (...args) => execFileSync('git', args, {encoding:'utf8', stdio:['ignore','pipe','ignore']}).trim();
++try {
++  const cwd = realpathSync(process.cwd());
++  const root = realpathSync(git('rev-parse','--show-toplevel'));
++  const config = read(new URL('./repo-context.json', import.meta.url));
++  if (!config.repository || !config.packageName || !config.packagePath ||
++      cwd !== resolve(root,config.packagePath) ||
++      cwd !== realpathSync(fileURLToPath(new URL('../',import.meta.url))) ||
++      (process.env.INIT_CWD && realpathSync(process.env.INIT_CWD) !== cwd))
++    fail('run from the intended worktree’s pivot-site directory');
++  const origin = git('remote','get-url','origin').replace(/\.git\/?$/i,'').replace(/\/$/,'').toLowerCase();
++  if (!['https://github.com/','git@github.com:','ssh://git@github.com/'].some(base => origin === base + config.repository.toLowerCase()))
++    fail('unexpected Git origin');
++  for (const file of ['node_modules','package.json','package-lock.json','wrangler.toml'])
++    if (lstatSync(file,{throwIfNoEntry:false})?.isSymbolicLink()) fail('shared or redirected '+file);
++  if (read('package.json').name !== config.packageName ||
++      read('package-lock.json').packages[''].name !== config.packageName)
++    fail('package or lock identity mismatch');
++  const head = git('rev-parse','HEAD');
++  if (process.env.GITHUB_ACTIONS === 'true' && head !== process.env.GITHUB_SHA) fail('CI candidate mismatch');
++  console.log('[repo-context] OK', cwd, head);
++} catch { fail('missing or unreadable Git, project or dependency metadata'); }

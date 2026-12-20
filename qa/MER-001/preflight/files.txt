@@ -1,0 +1,9 @@
+M	.github/workflows/ci.yml
+M	ops/sops/standalone-quiz.md
+M	pivot-site/package-lock.json
+M	pivot-site/package.json
+M	pivot-site/public/index.html
+A	pivot-site/scripts/repo-context.json
+A	pivot-site/scripts/safe-npm.mjs
+A	pivot-site/scripts/test-repo-context.mjs
+A	pivot-site/scripts/verify-repo-context.mjs
