@@ -1576,3 +1576,17 @@ test('0028 preserves historical hold through a new open and win', async () => {
   assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,0);
   assert.equal((await triggerFinal(env)).status,409);
 });
+test('independent mixed upgrade',async()=>{
+const env=await creditFixture(),db=env.DB.raw;
+db.exec("DROP TRIGGER preserve_unidentified_dispute; UPDATE leads SET status='disputed',dispute_open=1 WHERE id='buyer'");
+await okDispute(env,'evt_b1','charge.dispute.created','needs_response',{disputeId:'dp_other',amount:10000});
+db.exec(readFileSync(new URL('../migrations/0028_unresolved_disputes.sql',import.meta.url),'utf8'));
+await okDispute(env,'evt_b2','charge.dispute.closed','won',{disputeId:'dp_other',amount:10000});
+assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,0);
+});
+test('independent status only upgrade',async()=>{
+const env=await creditFixture(),db=env.DB.raw;
+db.exec("UPDATE leads SET status='disputed',dispute_open=0 WHERE id='buyer'");
+db.exec(readFileSync(new URL('../migrations/0028_unresolved_disputes.sql',import.meta.url),'utf8'));
+assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,0);
+});
