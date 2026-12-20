@@ -1,0 +1,7 @@
+migration 0027: 6 scenarios passed:
+  ✔ scenario1 no backfill without closure
+  ✔ scenario2 terminal closure backfill
+  ✔ scenario3 partial refund terminal
+  ✔ scenario4 duplicate closure no double count
+  ✔ scenario5 terminal backfill not open
+  ✔ scenario6 unresolved open dispute protects credit

@@ -1,0 +1,47 @@
+WARNING test-runtime: ../../post-scheduler NOT FOUND — the 2 scheduler tests in this file will be SKIPPED in this run. They run in full on machines that have the folder (studio PC).
+✖ independent warning (133.081345ms)
+✖ independent historical open (34.674811ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 528.166565
+
+✖ failing tests:
+
+test at scripts/test-runtime.js:1541:1
+✖ independent warning (133.081345ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  -40000 !== 0
+  
+      at TestContext.<anonymous> (file:///workspace/work/sof-oprobe/scripts/test-runtime.js:1545:8)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: -40000,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at scripts/test-runtime.js:1547:1
+✖ independent historical open (34.674811ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  40000 !== 0
+  
+      at TestContext.<anonymous> (file:///workspace/work/sof-oprobe/scripts/test-runtime.js:1551:8)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 40000,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
