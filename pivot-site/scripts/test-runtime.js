@@ -1538,3 +1538,41 @@ test('provider failure: malformed provider response is ignored', async t => {
  await okDispute(env, 'evt_malformed', 'charge.dispute.created', 'needs_response', { disputeId: 'dp_malformed' });
  assert.equal(db.prepare("select status from leads where id='buyer'").get().status, 'disputed');
 });
+test('independent warning',async()=>{
+const env=await creditFixture();
+await okDispute(env,'evt_w1','charge.dispute.created','warning_needs_response',{disputeId:'dp_warn'});
+await okDispute(env,'evt_w2','charge.dispute.closed','warning_closed',{disputeId:'dp_warn'});
+assert.equal(env.DB.raw.prepare('select coalesce(sum(amount_cents),0) n from revenue').get().n,0);
+});
+test('independent historical open',async()=>{
+const env=await creditFixture();
+env.DB.raw.exec("UPDATE leads SET status='disputed',dispute_open=1 WHERE id='buyer'");
+await okDispute(env,'evt_b','charge.dispute.closed','won',{disputeId:'dp_other',amount:10000});
+assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,0);
+});
+
+test('inquiry escalation debits once and a win balances it', async () => {
+  const env = await creditFixture(), db = env.DB.raw;
+  const send = (id, phase, status) => okDispute(env, id, 'charge.dispute.' + phase, status, {disputeId:'dp_escalation'});
+  await send('evt_warning', 'created', 'warning_needs_response');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM revenue').get().n, 0);
+  assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
+  await send('evt_open', 'updated', 'needs_response');
+  await send('evt_review', 'updated', 'under_review');
+  assert.equal(db.prepare('SELECT SUM(amount_cents) n FROM revenue').get().n,-40000);
+  assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,0);
+  await send('evt_win', 'closed', 'won');
+  assert.equal(db.prepare('SELECT SUM(amount_cents) n FROM revenue').get().n,0);
+  assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,40000);
+});
+
+test('0028 preserves historical hold through a new open and win', async () => {
+  const env = await creditFixture(), db = env.DB.raw;
+  db.exec("UPDATE leads SET status='disputed',dispute_open=1 WHERE id='buyer'");
+  db.exec(readFileSync(new URL('../migrations/0028_unresolved_disputes.sql', import.meta.url),'utf8'));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM payment_disputes WHERE dispute_id='local:unresolved'").get().n,1);
+  await okDispute(env,'evt_new','charge.dispute.created','needs_response',{disputeId:'dp_new'});
+  await okDispute(env,'evt_win','charge.dispute.closed','won',{disputeId:'dp_new'});
+  assert.equal((await resolveSessionCreditCents(env,'buyer',true)).cents,0);
+  assert.equal((await triggerFinal(env)).status,409);
+});
