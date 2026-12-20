@@ -1,0 +1,9 @@
+local migrations (27,)
+156.0.8078.79
+quiz 200
+API status 201
+first persisted (1,)
+API status 200
+receipt Test request recorded.
+events ['quiz_started', 'quiz_completed', 'quiz_lead_accepted']
+D1 (1, 'test', 'front-door-check-standalone-test', 1, 0)

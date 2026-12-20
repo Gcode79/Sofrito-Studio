@@ -1,0 +1,23 @@
+name = "local-browser"
+main = "fixture.js"
+compatibility_date = "2026-08-25"
+compatibility_flags = ["nodejs_compat"]
+[assets]
+binding = "ASSETS"
+directory = "./public"
+run_worker_first = true
+html_handling = "none"
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+[[d1_databases]]
+binding = "DB"
+database_name = "local-db"
+database_id = "00000000-0000-0000-0000-000000000001"
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "00000000000000000000000000000001"
+[vars]
+SITE_URL = "http://127.0.0.1:8799"
+TURNSTILE_SECRET_KEY = "synthetic"
