@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth no-js">
+<html lang="en" class="scroll-smooth">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -23,10 +23,6 @@
     <script>
     /* Theme init: apply the saved theme before first paint (no flash). Dark is the default. */
     (function(){try{if(localStorage.getItem('sofrito-theme')==='light'){document.documentElement.classList.add('light');}}catch(e){}})();
-    </script>
-    <script>
-    /* Swap no-js → js early so progressive-enhancement CSS only hides content when JS runs. */
-    (function(){var d=document.documentElement;d.classList.remove('no-js');d.classList.add('js');})();
     </script>
     <script src="/js/theme.js" defer></script>
     <link rel="stylesheet" href="/css/app.css">
@@ -1272,6 +1268,7 @@ $("fq-restart-btn").onclick=function(){idx=0;picks=[];mark(0);show("fq-intro");}
                 }
             });
         }, { threshold: 0.14 });
+        document.documentElement.classList.add('js-ready');
         document.querySelectorAll('.sofrito-reveal').forEach(function (el) { io.observe(el); });
     })();
     </script>

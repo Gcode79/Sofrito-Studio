@@ -152,18 +152,19 @@ html.light .theme-toggle--floating {
 }
 
 /* Scroll-linked reveal — visible by default (progressive enhancement).
-   Hidden only when JS is available (.js class added by the reveal script). */
+   Hidden only after the observer successfully initializes (.js-ready class).
+   If the observer script fails or is blocked, content stays visible (fail-open). */
 .sofrito-reveal {
   opacity: 1;
   transform: none;
 }
-.js .sofrito-reveal {
+.js-ready .sofrito-reveal {
   opacity: 0;
   transform: translateY(26px);
   transition: opacity var(--sofrito-dur-base) var(--sofrito-ease),
               transform var(--sofrito-dur-base) var(--sofrito-ease);
 }
-.js .sofrito-reveal.is-revealed {
+.js-ready .sofrito-reveal.is-revealed {
   opacity: 1;
   transform: translateY(0);
 }
@@ -211,7 +212,7 @@ html.light .sofrito-kicker { color: #c2410c; }
 }
 html.light .sofrito-deck { color: #3f3f46; }
 
-/* Premium CTA — accent-rationed, focus-safe. Dark text on orange for WCAG AA contrast (4.68:1). */
+/* Premium CTA — accent-rationed, focus-safe. Dark text on orange for WCAG AA contrast (4.98:1). */
 .sofrito-cta {
   display: inline-flex;
   align-items: center;
@@ -237,6 +238,11 @@ html.light .sofrito-deck { color: #3f3f46; }
 }
 .sofrito-cta:active { transform: translateY(0); }
 html.light .sofrito-cta:focus-visible { box-shadow: 0 0 0 3px #faf7f2, 0 0 0 6px rgba(234, 88, 12, 0.35); }
+
+/* Global orange button text — dark text for WCAG AA contrast in both themes.
+   #ea580c with #ffffff is only 3.34:1 (fails); with #18181b it is 4.98:1 (passes). */
+.bg-orange-600.text-white { color: #18181b; }
+html.light .bg-orange-600.text-white { color: #18181b; }
 
 /* Hero audience rotator — state-driven swap */
 #hero-audience.sofrito-state { transition: opacity var(--sofrito-dur-slow) var(--sofrito-ease), transform var(--sofrito-dur-slow) var(--sofrito-ease); }
