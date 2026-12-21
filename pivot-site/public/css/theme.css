@@ -219,7 +219,7 @@ html.light .sofrito-deck { color: #3f3f46; }
   justify-content: center;
   border-radius: 9999px;
   background: #ea580c;
-  color: #18181b;
+  color: #18181b !important;
   border: none;
   font-weight: 700;
   letter-spacing: 0.14em;
