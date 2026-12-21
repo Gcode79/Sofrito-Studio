@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="en" class="scroll-smooth no-js">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -23,6 +23,10 @@
     <script>
     /* Theme init: apply the saved theme before first paint (no flash). Dark is the default. */
     (function(){try{if(localStorage.getItem('sofrito-theme')==='light'){document.documentElement.classList.add('light');}}catch(e){}})();
+    </script>
+    <script>
+    /* Swap no-js → js early so progressive-enhancement CSS only hides content when JS runs. */
+    (function(){var d=document.documentElement;d.classList.remove('no-js');d.classList.add('js');})();
     </script>
     <script src="/js/theme.js" defer></script>
     <link rel="stylesheet" href="/css/app.css">
@@ -318,7 +322,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
             <p class="text-xl text-zinc-400 mb-8 max-w-2xl leading-relaxed sofrito-reveal sofrito-deck" style="transition-delay:180ms">
                 We're opening 10 founding spots for independent food businesses. The full Brand &amp; Web Sprint — brand identity and one-page website, launched within two business days of written direction lock — for $997 flat.
             </p>
-            <a href="#apply" class="rounded-full inline-block bg-orange-600 text-white text-center font-bold px-8 py-4 uppercase tracking-widest hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 focus:ring-offset-zinc-950 transition-colors shadow-[0_0_30px_rgba(234,88,12,0.3)]">
+            <a href="#apply" class="sofrito-cta inline-block uppercase tracking-widest px-8 py-4 focus:outline-none transition-colors">
                 Apply for a Founding Spot
             </a>
             <p class="text-sm text-zinc-500 mt-4">No charge to apply. We read every application personally and reply within two business days.</p>
@@ -1249,6 +1253,12 @@ $("fq-restart-btn").onclick=function(){idx=0;picks=[];mark(0);show("fq-intro");}
     /* Scroll-linked reveal for premium editorial sections — reduced-motion safe. */
     (function () {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            document.querySelectorAll('.sofrito-reveal').forEach(function (el) {
+                el.classList.add('is-revealed');
+            });
+            return;
+        }
+        if (!('IntersectionObserver' in window)) {
             document.querySelectorAll('.sofrito-reveal').forEach(function (el) {
                 el.classList.add('is-revealed');
             });
