@@ -115,3 +115,123 @@ html.light .theme-toggle--floating {
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 4px 16px rgba(24, 24, 27, 0.12);
 }
+
+/* ============================================================
+   Sofrito Studio — Premium Editorial Motion Tokens (2026-12-21)
+   Editorial Modernism direction: cinematic typography, scroll-linked
+   product storytelling, state-driven transitions, reduced-motion safe.
+   These supplement the existing Tailwind + theme system without
+   touching financial, security, or lead-qualification controls.
+   ============================================================ */
+
+/* Motion easing & duration */
+:root {
+  --sofrito-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --sofrito-ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --sofrito-dur-base: 500ms;
+  --sofrito-dur-slow: 800ms;
+  --sofrito-dur-cinema: 1200ms;
+  --sofrito-radius: 14px;
+  --sofrito-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Reduced motion: kill all animation/transition for affected users */
+@media (prefers-reduced-motion: reduce) {
+  .sofrito-motion, .sofrito-reveal, .sofrito-state, .animate-marquee,
+  .marquee-pill, #hero-audience, .scroll-fill .sf-w {
+    animation: none !important;
+    transition: none !important;
+  }
+  .sofrito-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* Scroll-linked reveal — fade + slight slide up */
+.sofrito-reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity var(--sofrito-dur-base) var(--sofrito-ease),
+              transform var(--sofrito-dur-base) var(--sofrito-ease);
+}
+.sofrito-reveal.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* State-driven panel — audit quiz / application form states */
+.sofrito-state-panel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--sofrito-radius);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color var(--sofrito-dur-base) var(--sofrito-ease),
+              box-shadow var(--sofrito-dur-base) var(--sofrito-ease);
+}
+.sofrito-state-panel.is-active {
+  border-color: rgba(234, 88, 12, 0.45);
+  box-shadow: 0 0 0 1px rgba(234, 88, 12, 0.2), var(--sofrito-shadow);
+}
+html.light .sofrito-state-panel {
+  border-color: rgba(24, 24, 27, 0.08);
+  background: rgba(255, 255, 255, 0.5);
+}
+html.light .sofrito-state-panel.is-active {
+  border-color: rgba(234, 88, 12, 0.35);
+}
+
+/* Editorial kicker — small caps, tracked */
+.sofrito-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ea580c;
+  display: block;
+  margin-bottom: 0.75rem;
+}
+html.light .sofrito-kicker { color: #c2410c; }
+
+/* Editorial deck — larger, measured line length */
+.sofrito-deck {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #d4d4d8;
+  max-width: 62ch;
+}
+html.light .sofrito-deck { color: #3f3f46; }
+
+/* Premium CTA — accent-rationed, focus-safe */
+.sofrito-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #ea580c;
+  color: #ffffff;
+  border: none;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 14px;
+  padding: 0.95rem 1.9rem;
+  cursor: pointer;
+  transition: transform var(--sofrito-dur-base) var(--sofrito-ease),
+              box-shadow var(--sofrito-dur-base) var(--sofrito-ease);
+  text-decoration: none;
+}
+.sofrito-cta:hover { transform: translateY(-1px); box-shadow: 0 10px 28px -6px rgba(234, 88, 12, 0.45); }
+.sofrito-cta:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px #09090b, 0 0 0 6px rgba(234, 88, 12, 0.35);
+}
+.sofrito-cta:active { transform: translateY(0); }
+html.light .sofrito-cta:focus-visible { box-shadow: 0 0 0 3px #faf7f2, 0 0 0 6px rgba(234, 88, 12, 0.35); }
+
+/* Hero audience rotator — state-driven swap */
+#hero-audience.sofrito-state { transition: opacity var(--sofrito-dur-slow) var(--sofrito-ease), transform var(--sofrito-dur-slow) var(--sofrito-ease); }
+#hero-audience.sofrito-state.is-swapping { opacity: 0; transform: translateY(12px); }
+
+/* End premium motion tokens */
