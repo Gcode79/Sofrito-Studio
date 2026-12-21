@@ -248,6 +248,8 @@
 
 <style>
 /* Front-Door Check quiz (embedded in the audit section) */
+/* Status colors are theme-aware custom properties; light overrides live in theme.css. */
+:root{--fq-status-ok:#4ade80;--fq-status-err:#f87171}
 .fq-progress{display:flex;gap:6px;margin-bottom:22px}
 .fq-progress i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.08)}
 .fq-progress i.on{background:#7BC47F}
@@ -1236,7 +1238,7 @@ $("fq-send-btn").onclick=function(){
   var btn=$("fq-send-btn"), status=$("fq-send-status");
   var name=$("fq-name").value.trim(), biz=$("fq-biz").value.trim(), email=$("fq-email").value.trim();
   var total=window.__fqTotal||0, pk=window.__fqPicks||[];
-  function showStatus(msg,ok){ status.textContent=msg; status.style.display="block"; status.style.color=ok?"#4ade80":"#f87171"; }
+  function showStatus(msg,ok){ var cs=getComputedStyle(document.documentElement); status.textContent=msg; status.style.display="block"; status.style.color=ok?(cs.getPropertyValue("--fq-status-ok").trim()||"#4ade80"):(cs.getPropertyValue("--fq-status-err").trim()||"#f87171"); }
   if(!name){ showStatus("Add your name so we know whose audit this is.",false); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showStatus("That email doesn't look right \u2014 the audit is sent there, so check it and try again.",false); return; }
   var token=fqTurnstileToken||(document.querySelector('#fq-turnstile textarea[name="cf-turnstile-response"]')||{}).value;

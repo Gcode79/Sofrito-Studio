@@ -115,3 +115,38 @@ html.light .theme-toggle--floating {
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 4px 16px rgba(24, 24, 27, 0.12);
 }
+
+/* ---------- MER-007: custom dark-first sections on warm paper ---------- */
+/* The Front-Door Check quiz (.fq-*) and the scoreboard (.pf) are styled with
+   raw dark-first hex values, outside the utility remap above. In light theme
+   they rendered light-on-light. These overrides complete the light theme. */
+
+/* Send-status colors are set from JS; theme-aware via custom properties. */
+html.light {
+  --fq-status-ok: #15803d;
+  --fq-status-err: #b91c1c;
+}
+html.light .fq-lede { color: #52525b; }
+html.light .fq-kicker { color: #c2410c; }
+html.light .fq-h { color: #18181b; }
+html.light .fq-score { color: #c2410c; }
+html.light .fq-verdict { color: #18181b; }
+html.light .fq-label { color: #3f3f46; }
+html.light button.fq-answer { background: #ffffff; border-color: #d4d4d8; color: #27272a; }
+html.light button.fq-answer:hover { border-color: rgba(194, 65, 12, 0.55); }
+html.light .fq-insight { background: rgba(46, 91, 52, 0.06); border-left-color: #2e5b34; color: #3f3f46; }
+html.light .fq-insight b { color: #18181b; }
+html.light .fq-back { border-color: #d4d4d8; color: #52525b; }
+html.light .fq-input { background: #ffffff; border-color: #d4d4d8; color: #18181b; }
+html.light .fq-progress i { background: rgba(24, 24, 27, 0.1); }
+html.light .fq-progress i.on { background: #2e5b34; }
+
+/* The scoreboard is an intentional dark editorial panel ("FIG. 01"); give it
+   an explicit dark surface in light theme so its cream/ember type keeps its
+   designed contrast instead of dissolving into the paper background. */
+html.light .pf {
+  background: #18181b;
+  border: 1px solid rgba(243, 235, 221, 0.14);
+  border-radius: 20px;
+  padding: 40px clamp(20px, 4vw, 40px);
+}
