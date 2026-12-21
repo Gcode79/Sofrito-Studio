@@ -188,6 +188,8 @@
     scrim.setAttribute("aria-hidden", "true");
     var card = document.createElement("div");
     card.className = "fs-card";
+    card.inert = true;
+    card.setAttribute("aria-hidden", "true");
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-modal", "true");
     card.setAttribute("aria-label", "Apply for a founding spot");
@@ -202,27 +204,36 @@
     document.body.appendChild(card);
     var bodySlot = card.querySelector(".fs-card-body");
     var closeBtn = card.querySelector(".fs-close");
-    var lastInvoker = null, isOpen = false;
+    var lastInvoker = null, isOpen = false, background = [];
 
     function openCard(invoker){
       if (isOpen) return;
       isOpen = true;
+      card.inert = false;
+      card.removeAttribute("aria-hidden");
       lastInvoker = invoker || null;
       bodySlot.appendChild(formContainer);
       scrim.classList.add("open");
       card.classList.add("open");
       document.body.classList.add("fs-locked");
-      var first = formContainer.querySelector("input, select, textarea, button");
-      setTimeout(function(){ (first || closeBtn).focus({ preventScroll: true }); }, reduced ? 0 : 380);
+      background = Array.from(document.body.children).filter(function(el){
+        return el !== card && el !== scrim && !el.inert && !el.matches("script, style, link");
+      });
+      background.forEach(function(el){ el.inert = true; });
+      closeBtn.focus({ preventScroll: true });
     }
     function closeCard(){
       if (!isOpen) return;
       isOpen = false;
+      background.forEach(function(el){ el.inert = false; });
+      background = [];
       scrim.classList.remove("open");
       card.classList.remove("open");
       document.body.classList.remove("fs-locked");
       home.parentElement.insertBefore(formContainer, home);
       if (lastInvoker && lastInvoker.focus) lastInvoker.focus({ preventScroll: true });
+      card.inert = true;
+      card.setAttribute("aria-hidden", "true");
     }
     /* G1 — the escape hatch, all three doors */
     scrim.addEventListener("click", closeCard);
@@ -232,8 +243,10 @@
     });
     /* focus stays inside while the card is open */
     card.addEventListener("keydown", function(ev){
-      if (ev.key !== "Tab") return;
-      var f = card.querySelectorAll("button, input, select, textarea, a[href]");
+      if (!isOpen || ev.key !== "Tab") return;
+      var f = Array.from(card.querySelectorAll("button, input, select, textarea, a[href]")).filter(function(el){
+        return !el.matches(":disabled") && el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+      });
       if (!f.length) return;
       var firstEl = f[0], lastEl = f[f.length - 1];
       if (ev.shiftKey && document.activeElement === firstEl){ ev.preventDefault(); lastEl.focus(); }

@@ -1,0 +1,870 @@
+{
+  "env": {
+    "runTs": "2026-12-21T07-10-57",
+    "playwright": "1.66.1 (npx cache)",
+    "browserEngine": "C:/Users/josho/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe",
+    "browserVersion": "156.0.8078.4",
+    "node": "v26.15.0",
+    "target": "C:/Users/josho/AppData/Local/Temp/opencode/sofrito-mer007/pivot-site/public",
+    "branch": "fix/mer-007-contrast-completion (working tree: 7829d0e + MER-007 completion fixes)",
+    "networkPolicy": "all non-localhost requests aborted"
+  },
+  "total": 66,
+  "passed": 66,
+  "failed": 0,
+  "results": [
+    {
+      "id": "A1",
+      "name": "homepage quiz start button (dark theme)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(194, 65, 12)",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "ratio": 5.18,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Start the check"
+      }
+    },
+    {
+      "id": "A2",
+      "name": "homepage quiz next button (dark theme)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(194, 65, 12)",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "ratio": 5.18,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Next question"
+      }
+    },
+    {
+      "id": "A3",
+      "name": "homepage quiz send button (green, dark theme)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(46, 91, 52)",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "ratio": 7.89,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Send my answers — get the free audit"
+      }
+    },
+    {
+      "id": "A5",
+      "name": "scoreboard figure label (#EA580C on dark)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(234, 88, 12)",
+        "bg": "rgb(9, 9, 11)",
+        "fontSize": 11,
+        "fontWeight": "600",
+        "ratio": 5.59,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "FIG. 01 — LIVE SCOREBOARD"
+      }
+    },
+    {
+      "id": "A6",
+      "name": "scoreboard portfolio link (#EA580C on dark)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(234, 88, 12)",
+        "bg": "rgb(9, 9, 11)",
+        "fontSize": 15,
+        "fontWeight": "600",
+        "ratio": 5.59,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "View live site →"
+      }
+    },
+    {
+      "id": "A7",
+      "name": "scoreboard link focus-visible outline declared",
+      "pass": true,
+      "details": {
+        "outlineColor": "rgb(234, 88, 12)"
+      }
+    },
+    {
+      "id": "A-console",
+      "name": "suite A (homepage dark): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "A-console-res",
+      "name": "suite A (homepage dark): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 2,
+        "localIssues": [],
+        "apiNotServedByStaticServer": [
+          "/api/founding-status"
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "name": "light-theme orange-400 text on rendered background",
+      "pass": true,
+      "details": {
+        "fg": "rgb(194, 65, 12)",
+        "bg": "rgb(250, 247, 242)",
+        "fontSize": 11,
+        "fontWeight": "700",
+        "ratio": 4.85,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Founding Client Round — 10 spots"
+      }
+    },
+    {
+      "id": "A4b",
+      "name": "light theme actually applied after toggle",
+      "pass": true,
+      "details": {
+        "orangeElementCount": 6
+      }
+    },
+    {
+      "id": "A2-console",
+      "name": "suite A2 (light theme): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "A2-console-res",
+      "name": "suite A2 (light theme): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 2,
+        "localIssues": [],
+        "apiNotServedByStaticServer": [
+          "/api/founding-status"
+        ]
+      }
+    },
+    {
+      "id": "B0",
+      "name": "apply trigger present",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "B1",
+      "name": "open: focus lands immediately on close button",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "name": "open: card semantics (role/aria-modal/label, not hidden)",
+      "pass": true,
+      "details": {
+        "state": {
+          "open": true,
+          "inert": false,
+          "ariaHidden": null,
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Apply for a founding spot",
+          "scrimAriaHidden": "true"
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "name": "open: scrim aria-hidden stays true",
+      "pass": true,
+      "details": {
+        "scrimAriaHidden": "true"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "open: background body children inert (modal isolation)",
+      "pass": true,
+      "details": {
+        "sampleCount": 4,
+        "nonInert": []
+      }
+    },
+    {
+      "id": "B5",
+      "name": "focus trap: Tab from last focusable wraps into card",
+      "pass": true,
+      "details": {
+        "afterTab": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        },
+        "focusableCount": 10
+      }
+    },
+    {
+      "id": "B6",
+      "name": "focus trap: Shift+Tab from first focusable wraps into card",
+      "pass": true,
+      "details": {
+        "afterShift": {
+          "tag": "BUTTON",
+          "cls": "rounded-full w-full bg-orange-600 text-white font-bold text-",
+          "id": "submit-btn",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "B7",
+      "name": "Escape: dialog closed",
+      "pass": true,
+      "details": {
+        "open": false
+      }
+    },
+    {
+      "id": "B8",
+      "name": "Escape: focus restored to invoker (not in card)",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "B9",
+      "name": "Escape: card re-inerted and aria-hidden",
+      "pass": true,
+      "details": {
+        "inert": true,
+        "ariaHidden": "true"
+      }
+    },
+    {
+      "id": "B10",
+      "name": "Escape: background inert released",
+      "pass": true,
+      "details": {
+        "nonReleased": 0
+      }
+    },
+    {
+      "id": "B11",
+      "name": "closed card not tabbable (inert works)",
+      "pass": true,
+      "details": {
+        "afterTabs": {
+          "tag": "A",
+          "cls": "pf-link",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "B12",
+      "name": "rapid open/close: no stale focus inside card after 700ms",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        },
+        "open": false
+      }
+    },
+    {
+      "id": "B13",
+      "name": "reopen x3: open/close consistency across all three exit paths",
+      "pass": true,
+      "details": {
+        "details": [
+          {
+            "cycle": 0,
+            "closeVia": "close-button",
+            "ok": true
+          },
+          {
+            "cycle": 1,
+            "closeVia": "scrim",
+            "ok": true
+          },
+          {
+            "cycle": 2,
+            "closeVia": "escape",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "B-console",
+      "name": "suite B (dialog): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "B-console-res",
+      "name": "suite B (dialog): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 2,
+        "localIssues": [],
+        "apiNotServedByStaticServer": [
+          "/api/founding-status"
+        ]
+      }
+    },
+    {
+      "id": "C1",
+      "name": "mobile 375px: open focuses inside card",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "mobile 375px: Escape restores focus outside card",
+      "pass": true,
+      "details": {
+        "restored": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "mobile 375px: no horizontal overflow with dialog closed",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "C-console",
+      "name": "suite C (mobile): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "C-console-res",
+      "name": "suite C (mobile): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 2,
+        "localIssues": [],
+        "apiNotServedByStaticServer": [
+          "/api/founding-status"
+        ]
+      }
+    },
+    {
+      "id": "D0",
+      "name": "prefers-reduced-motion honored by the page",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "D1",
+      "name": "reduced motion: open focuses immediately inside card",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "D2",
+      "name": "reduced motion: Escape restores focus",
+      "pass": true,
+      "details": {
+        "restored": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "D-console",
+      "name": "suite D (reduced motion): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "D-console-res",
+      "name": "suite D (reduced motion): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 2,
+        "localIssues": [],
+        "apiNotServedByStaticServer": [
+          "/api/founding-status"
+        ]
+      }
+    },
+    {
+      "id": "E1",
+      "name": "quiz.html start button (white on achiote)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(176, 66, 31)",
+        "fontSize": 17,
+        "fontWeight": "700",
+        "ratio": 5.76,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Start the check"
+      }
+    },
+    {
+      "id": "E2",
+      "name": "quiz.html kicker (achiote on paper)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(176, 66, 31)",
+        "bg": "rgb(255, 253, 247)",
+        "fontSize": 12,
+        "fontWeight": "700",
+        "ratio": 5.66,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "The Front-Door Check · 60 seconds"
+      }
+    },
+    {
+      "id": "E3",
+      "name": "quiz.html brand span (achiote on cream)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(176, 66, 31)",
+        "bg": "rgb(251, 243, 228)",
+        "fontSize": 13,
+        "fontWeight": "700",
+        "ratio": 5.22,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Studio"
+      }
+    },
+    {
+      "id": "E4",
+      "name": "quiz.html send button (white on green)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(46, 91, 52)",
+        "fontSize": 17,
+        "fontWeight": "700",
+        "ratio": 7.89,
+        "required": 4.5,
+        "largeText": false,
+        "visible": false,
+        "text": "Send my answers — get the free audit"
+      }
+    },
+    {
+      "id": "E5",
+      "name": "quiz.html next button (white on achiote)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(176, 66, 31)",
+        "fontSize": 17,
+        "fontWeight": "700",
+        "ratio": 5.76,
+        "required": 4.5,
+        "largeText": false,
+        "visible": false,
+        "text": "See my score"
+      }
+    },
+    {
+      "id": "E6",
+      "name": "quiz.html score line (achiote on paper)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(176, 66, 31)",
+        "bg": "rgb(255, 253, 247)",
+        "fontSize": 15,
+        "fontWeight": "700",
+        "ratio": 5.66,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Your score: 10 of 10"
+      }
+    },
+    {
+      "id": "E7",
+      "name": "quiz.html display em (large text, achiote on cream)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(228, 87, 46)",
+        "bg": "rgb(251, 243, 228)",
+        "fontSize": 44,
+        "fontWeight": "400",
+        "ratio": 3.34,
+        "required": 3,
+        "largeText": true,
+        "visible": true,
+        "text": "right now."
+      }
+    },
+    {
+      "id": "E-console",
+      "name": "suite E (quiz page): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "E-console-res",
+      "name": "suite E (quiz page): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 1,
+        "localIssues": [],
+        "apiNotServedByStaticServer": []
+      }
+    },
+    {
+      "id": "F0",
+      "name": "light theme active for suite F",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "F1",
+      "name": "light: quiz lede text",
+      "pass": true,
+      "details": {
+        "fg": "rgb(82, 82, 91)",
+        "bg": "rgb(253, 252, 250)",
+        "fontSize": 16.5,
+        "fontWeight": "400",
+        "ratio": 7.54,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Answer like a customer, not like the own"
+      }
+    },
+    {
+      "id": "F2",
+      "name": "light: scoreboard figure label on dark panel",
+      "pass": true,
+      "details": {
+        "fg": "rgb(234, 88, 12)",
+        "bg": "rgb(24, 24, 27)",
+        "fontSize": 11,
+        "fontWeight": "600",
+        "ratio": 4.98,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "FIG. 01 — LIVE SCOREBOARD"
+      }
+    },
+    {
+      "id": "F3",
+      "name": "light: scoreboard heading on dark panel",
+      "pass": true,
+      "details": {
+        "fg": "rgb(243, 235, 221)",
+        "bg": "rgb(24, 24, 27)",
+        "fontSize": 46,
+        "fontWeight": "600",
+        "ratio": 14.97,
+        "required": 3,
+        "largeText": true,
+        "visible": true,
+        "text": "Built. Not Promised."
+      }
+    },
+    {
+      "id": "F4",
+      "name": "light: scoreboard body text on dark panel",
+      "pass": true,
+      "details": {
+        "fg": "rgb(207, 198, 180)",
+        "bg": "rgb(24, 24, 27)",
+        "fontSize": 17.5,
+        "fontWeight": "400",
+        "ratio": 10.45,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Real websites this studio designed and b"
+      }
+    },
+    {
+      "id": "F5",
+      "name": "light: scoreboard portfolio link on dark panel",
+      "pass": true,
+      "details": {
+        "fg": "rgb(234, 88, 12)",
+        "bg": "rgb(24, 24, 27)",
+        "fontSize": 15,
+        "fontWeight": "600",
+        "ratio": 4.98,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "View live site →"
+      }
+    },
+    {
+      "id": "F6",
+      "name": "light: scoreboard caption text on dark panel",
+      "pass": true,
+      "details": {
+        "fg": "rgb(207, 198, 180)",
+        "bg": "rgb(24, 24, 27)",
+        "fontSize": 15.5,
+        "fontWeight": "400",
+        "ratio": 10.45,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Bookings, contracts, payments, and clien"
+      }
+    },
+    {
+      "id": "F7",
+      "name": "light: quiz kicker",
+      "pass": true,
+      "details": {
+        "fg": "rgb(194, 65, 12)",
+        "bg": "rgb(253, 252, 250)",
+        "fontSize": 12,
+        "fontWeight": "700",
+        "ratio": 5.05,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Question 1 of 5"
+      }
+    },
+    {
+      "id": "F8",
+      "name": "light: quiz question heading",
+      "pass": true,
+      "details": {
+        "fg": "rgb(24, 24, 27)",
+        "bg": "rgb(253, 252, 250)",
+        "fontSize": 26,
+        "fontWeight": "400",
+        "ratio": 17.28,
+        "required": 3,
+        "largeText": true,
+        "visible": true,
+        "text": "A hungry customer taps your website link"
+      }
+    },
+    {
+      "id": "F9",
+      "name": "light: quiz answer button (unselected)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(39, 39, 42)",
+        "bg": "rgb(255, 255, 255)",
+        "fontSize": 16.5,
+        "fontWeight": "400",
+        "ratio": 14.89,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "It loads fast and looks like us"
+      }
+    },
+    {
+      "id": "F10",
+      "name": "light: quiz insight text after answering",
+      "pass": true,
+      "details": {
+        "fg": "rgb(63, 63, 70)",
+        "bg": "rgb(241, 242, 238)",
+        "fontSize": 15.5,
+        "fontWeight": "400",
+        "ratio": 9.29,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "The hard truth: a dead or stale link is "
+      }
+    },
+    {
+      "id": "F11",
+      "name": "light: quiz next button",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(194, 65, 12)",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "ratio": 5.18,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Next question"
+      }
+    },
+    {
+      "id": "F12",
+      "name": "light: quiz selected answer button",
+      "pass": true,
+      "details": {
+        "fg": "rgb(39, 39, 42)",
+        "bg": "rgb(253, 239, 227)",
+        "fontSize": 16.5,
+        "fontWeight": "400",
+        "ratio": 13.22,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "It loads fast and looks like us"
+      }
+    },
+    {
+      "id": "F13",
+      "name": "light: dialog title on dark card",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(12, 12, 14)",
+        "fontSize": 22,
+        "fontWeight": "700",
+        "ratio": 19.54,
+        "required": 3,
+        "largeText": true,
+        "visible": true,
+        "text": "Claim one of 10 founding spots."
+      }
+    },
+    {
+      "id": "F14",
+      "name": "light: dialog sub text on dark card",
+      "pass": true,
+      "details": {
+        "fg": "rgb(161, 161, 170)",
+        "bg": "rgb(12, 12, 14)",
+        "fontSize": 14,
+        "fontWeight": "400",
+        "ratio": 7.63,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "No charge to apply. We read every applic"
+      }
+    },
+    {
+      "id": "F15",
+      "name": "light: dialog kicker on dark card",
+      "pass": true,
+      "details": {
+        "fg": "rgb(251, 146, 60)",
+        "bg": "rgb(12, 12, 14)",
+        "fontSize": 11,
+        "fontWeight": "700",
+        "ratio": 8.63,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Founding Client Round"
+      }
+    },
+    {
+      "id": "F16",
+      "name": "light: status tokens are AA-compliant (#15803d / #b91c1c)",
+      "pass": true,
+      "details": {
+        "tokens": {
+          "ok": "#15803d",
+          "err": "#b91c1c"
+        },
+        "ok": 5.02,
+        "err": 6.47
+      }
+    },
+    {
+      "id": "F-console",
+      "name": "suite F (light theme): no uncaught page errors",
+      "pass": true,
+      "details": {
+        "errors": []
+      }
+    },
+    {
+      "id": "F-console-res",
+      "name": "suite F (light theme): all local static assets resolve",
+      "pass": true,
+      "details": {
+        "blockedExternalExpected": 2,
+        "localIssues": [],
+        "apiNotServedByStaticServer": [
+          "/api/founding-status"
+        ]
+      }
+    }
+  ]
+}

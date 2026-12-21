@@ -1,0 +1,525 @@
+{
+  "env": {
+    "runTs": "2026-12-21T00-04-50",
+    "playwright": "1.66.1 (npx cache)",
+    "browserEngine": "C:/Users/josho/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe",
+    "browserVersion": "156.0.8078.4",
+    "node": "v26.15.0",
+    "target": "C:/Users/josho/AppData/Local/Temp/opencode/sofrito-mer007/pivot-site/public",
+    "branch": "fix/mer-007-contrast-completion @ 7829d0e",
+    "networkPolicy": "all non-localhost requests aborted"
+  },
+  "total": 40,
+  "passed": 26,
+  "failed": 14,
+  "results": [
+    {
+      "id": "A1",
+      "name": "homepage quiz start button (dark theme)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(194, 65, 12)",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "ratio": 5.18,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Start the check"
+      }
+    },
+    {
+      "id": "A2",
+      "name": "homepage quiz next button (dark theme)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(194, 65, 12)",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "ratio": 5.18,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Next question"
+      }
+    },
+    {
+      "id": "A3",
+      "name": "homepage quiz send button (green, dark theme)",
+      "pass": false,
+      "details": {
+        "error": "result screen not reached"
+      }
+    },
+    {
+      "id": "A4",
+      "name": "light-theme orange-400 text on rendered background",
+      "pass": true,
+      "details": {
+        "fg": "rgb(194, 65, 12)",
+        "bg": "rgb(250, 247, 242)",
+        "fontSize": 11,
+        "fontWeight": "700",
+        "ratio": 4.85,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Founding Client Round — 10 spots"
+      }
+    },
+    {
+      "id": "A4b",
+      "name": "light theme actually applied after toggle",
+      "pass": true,
+      "details": {
+        "orangeElementCount": 6
+      }
+    },
+    {
+      "id": "A5",
+      "name": "scoreboard figure label (#EA580C on dark)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(234, 88, 12)",
+        "bg": "rgb(250, 247, 242)",
+        "fontSize": 11,
+        "fontWeight": "600",
+        "ratio": 3.33,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "FIG. 01 — LIVE SCOREBOARD"
+      }
+    },
+    {
+      "id": "A6",
+      "name": "scoreboard portfolio link (#EA580C on dark)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(234, 88, 12)",
+        "bg": "rgb(250, 247, 242)",
+        "fontSize": 15,
+        "fontWeight": "600",
+        "ratio": 3.33,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "View live site →"
+      }
+    },
+    {
+      "id": "A7",
+      "name": "scoreboard link focus-visible outline declared",
+      "pass": true,
+      "details": {
+        "outlineColor": "rgb(234, 88, 12)"
+      }
+    },
+    {
+      "id": "A-console",
+      "name": "no unexpected console errors (homepage, dark)",
+      "pass": false,
+      "details": {
+        "errors": [
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: net::ERR_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "B0",
+      "name": "apply trigger present",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "B1",
+      "name": "open: focus lands immediately on close button",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "name": "open: card semantics (role/aria-modal/label, not hidden)",
+      "pass": true,
+      "details": {
+        "state": {
+          "open": true,
+          "inert": false,
+          "ariaHidden": null,
+          "role": "dialog",
+          "ariaModal": "true",
+          "ariaLabel": "Apply for a founding spot",
+          "scrimAriaHidden": "true"
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "name": "open: scrim aria-hidden stays true",
+      "pass": true,
+      "details": {
+        "scrimAriaHidden": "true"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "open: background body children inert (modal isolation)",
+      "pass": true,
+      "details": {
+        "sampleCount": 4,
+        "nonInert": []
+      }
+    },
+    {
+      "id": "B5",
+      "name": "focus trap: Tab from last focusable wraps into card",
+      "pass": true,
+      "details": {
+        "afterTab": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        },
+        "focusableCount": 10
+      }
+    },
+    {
+      "id": "B6",
+      "name": "focus trap: Shift+Tab from first focusable wraps into card",
+      "pass": true,
+      "details": {
+        "afterShift": {
+          "tag": "BUTTON",
+          "cls": "rounded-full w-full bg-orange-600 text-white font-bold text-",
+          "id": "submit-btn",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "B7",
+      "name": "Escape: dialog closed",
+      "pass": true,
+      "details": {
+        "open": false
+      }
+    },
+    {
+      "id": "B8",
+      "name": "Escape: focus restored to invoker (not in card)",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "B9",
+      "name": "Escape: card re-inerted and aria-hidden",
+      "pass": true,
+      "details": {
+        "inert": true,
+        "ariaHidden": "true"
+      }
+    },
+    {
+      "id": "B10",
+      "name": "Escape: background inert released",
+      "pass": true,
+      "details": {
+        "nonReleased": 0
+      }
+    },
+    {
+      "id": "B11",
+      "name": "closed card not tabbable (inert works)",
+      "pass": true,
+      "details": {
+        "afterTabs": {
+          "tag": "A",
+          "cls": "pf-link",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "B12",
+      "name": "rapid open/close: no stale focus inside card after 700ms",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        },
+        "open": false
+      }
+    },
+    {
+      "id": "B13",
+      "name": "reopen x3: open/close consistency across all three exit paths",
+      "pass": true,
+      "details": {
+        "details": [
+          {
+            "cycle": 0,
+            "closeVia": "close-button",
+            "ok": true
+          },
+          {
+            "cycle": 1,
+            "closeVia": "scrim",
+            "ok": true
+          },
+          {
+            "cycle": 2,
+            "closeVia": "escape",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "B-console",
+      "name": "no unexpected console errors (dialog suite)",
+      "pass": false,
+      "details": {
+        "errors": [
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
+      }
+    },
+    {
+      "id": "C1",
+      "name": "mobile 375px: open focuses inside card",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "mobile 375px: Escape restores focus outside card",
+      "pass": true,
+      "details": {
+        "restored": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "mobile 375px: no horizontal overflow with dialog closed",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "C-console",
+      "name": "no unexpected console errors (mobile suite)",
+      "pass": false,
+      "details": {
+        "errors": [
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
+      }
+    },
+    {
+      "id": "D0",
+      "name": "prefers-reduced-motion honored by the page",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "id": "D1",
+      "name": "reduced motion: open focuses immediately inside card",
+      "pass": true,
+      "details": {
+        "active": {
+          "tag": "BUTTON",
+          "cls": "fs-close",
+          "id": "",
+          "inCard": true
+        }
+      }
+    },
+    {
+      "id": "D2",
+      "name": "reduced motion: Escape restores focus",
+      "pass": true,
+      "details": {
+        "restored": {
+          "tag": "A",
+          "cls": "rounded-full bg-orange-600 text-white text-center text-xs fo",
+          "id": "",
+          "inCard": false
+        }
+      }
+    },
+    {
+      "id": "D-console",
+      "name": "no unexpected console errors (reduced-motion suite)",
+      "pass": false,
+      "details": {
+        "errors": [
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: net::ERR_FAILED",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
+      }
+    },
+    {
+      "id": "E1",
+      "name": "quiz.html start button (white on achiote)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(228, 87, 46)",
+        "fontSize": 17,
+        "fontWeight": "700",
+        "ratio": 3.68,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Start the check"
+      }
+    },
+    {
+      "id": "E2",
+      "name": "quiz.html kicker (achiote on paper)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(228, 87, 46)",
+        "bg": "rgb(255, 253, 247)",
+        "fontSize": 12,
+        "fontWeight": "700",
+        "ratio": 3.62,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "The Front-Door Check · 60 seconds"
+      }
+    },
+    {
+      "id": "E3",
+      "name": "quiz.html brand span (achiote on cream)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(228, 87, 46)",
+        "bg": "rgb(251, 243, 228)",
+        "fontSize": 13,
+        "fontWeight": "700",
+        "ratio": 3.34,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Studio"
+      }
+    },
+    {
+      "id": "E4",
+      "name": "quiz.html send button (white on green)",
+      "pass": true,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(46, 91, 52)",
+        "fontSize": 17,
+        "fontWeight": "700",
+        "ratio": 7.89,
+        "required": 4.5,
+        "largeText": false,
+        "visible": false,
+        "text": "Send my answers — get the free audit"
+      }
+    },
+    {
+      "id": "E5",
+      "name": "quiz.html next button (white on achiote)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(255, 255, 255)",
+        "bg": "rgb(228, 87, 46)",
+        "fontSize": 17,
+        "fontWeight": "700",
+        "ratio": 3.68,
+        "required": 4.5,
+        "largeText": false,
+        "visible": false,
+        "text": "See my score"
+      }
+    },
+    {
+      "id": "E6",
+      "name": "quiz.html score line (achiote on paper)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(228, 87, 46)",
+        "bg": "rgb(255, 253, 247)",
+        "fontSize": 15,
+        "fontWeight": "700",
+        "ratio": 3.62,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "Your score: 10 of 10"
+      }
+    },
+    {
+      "id": "E7",
+      "name": "quiz.html display em (large text, achiote on cream)",
+      "pass": false,
+      "details": {
+        "fg": "rgb(228, 87, 46)",
+        "bg": "rgb(251, 243, 228)",
+        "fontSize": 44,
+        "fontWeight": "400",
+        "ratio": 3.34,
+        "required": 4.5,
+        "largeText": false,
+        "visible": true,
+        "text": "right now."
+      }
+    },
+    {
+      "id": "E-console",
+      "name": "no unexpected console errors (quiz page suite)",
+      "pass": false,
+      "details": {
+        "errors": [
+          "Failed to load resource: net::ERR_FAILED"
+        ]
+      }
+    }
+  ]
+}

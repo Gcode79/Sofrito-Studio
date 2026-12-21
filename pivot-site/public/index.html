@@ -248,6 +248,8 @@
 
 <style>
 /* Front-Door Check quiz (embedded in the audit section) */
+/* Status colors are theme-aware custom properties; light overrides live in theme.css. */
+:root{--fq-status-ok:#4ade80;--fq-status-err:#f87171}
 .fq-progress{display:flex;gap:6px;margin-bottom:22px}
 .fq-progress i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.08)}
 .fq-progress i.on{background:#7BC47F}
@@ -260,8 +262,8 @@ button.fq-answer{text-align:left;font-size:16.5px;line-height:1.4;padding:14px 1
 button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
 .fq-insight{display:none;margin-top:16px;background:rgba(123,196,127,.08);border-left:4px solid #7BC47F;border-radius:0 12px 12px 0;padding:14px 16px;font-size:15.5px;line-height:1.55;color:#d4d4d8}
 .fq-insight b{color:#fff}
-.fq-next{display:none;margin-top:18px;width:100%;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:#ea580c;color:#fff;cursor:pointer}
-.fq-start,.fq-send{width:100%;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:#ea580c;color:#fff;cursor:pointer}
+.fq-next{display:none;margin-top:18px;width:100%;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:#c2410c;color:#fff;cursor:pointer}
+.fq-start,.fq-send{width:100%;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:#c2410c;color:#fff;cursor:pointer}
 .fq-send{background:#2E5B34}
 .fq-note{margin:14px 0 0;font-size:14px;line-height:1.55}
 .fq-back{display:none;margin-top:10px;width:100%;font-size:15px;padding:11px;border:1.5px solid rgba(255,255,255,.12);border-radius:12px;background:transparent;color:#a1a1aa;cursor:pointer}
@@ -388,6 +390,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                 <input class="fq-input" id="fq-biz" type="text" placeholder="e.g. Delgado's Kitchen">
                 <label class="fq-label" for="fq-email">Email — where the audit goes</label>
                 <input class="fq-input" id="fq-email" type="email" autocomplete="email" placeholder="you@yourbusiness.com">
+                <div id="fq-turnstile" style="margin-top:14px"></div>
                 <button class="fq-send" id="fq-send-btn">Send my answers — get the free audit</button>
                 <p class="fq-note" id="fq-send-status" role="status" style="display:none"></p>
                 <p class="fq-fine">Your answers go straight to Sofrito Studio when you press send — no email app opens. We reply by email — that's the only channel we use.</p>
@@ -1164,6 +1167,22 @@ var QUESTIONS = [
 ];
 var idx=0, picks=[];
 var $=function(id){return document.getElementById(id);};
+// Turnstile for the /api/contact send (fix phase, 2026-12-16): same
+// site key and compact-widget pattern as the application form above.
+// Rendered lazily when the result screen shows — the widget container
+// is display:none until then, and a challenge rendered hidden may
+// never solve. The token is single-use: a failed send resets the
+// widget so the retry carries a fresh one.
+var fqTurnstileToken=null, fqWidgetId;
+function renderFqTurnstile(){
+  if(fqWidgetId!==undefined) return;
+  if(!window.turnstile || !$("fq-turnstile")){ setTimeout(renderFqTurnstile,250); return; }
+  fqWidgetId=turnstile.render("#fq-turnstile",{
+    sitekey:"0x4AAAAAAFAfcfVLJKtjbuO8",
+    size:"compact",
+    callback:function(token){ fqTurnstileToken=token; }
+  });
+}
 var prog=$("fq-progress");
 for(var i=0;i<QUESTIONS.length;i++){var s=document.createElement("i");prog.appendChild(s);}
 function mark(n){var b=prog.children;for(var j=0;j<b.length;j++)b[j].className=j<n?"on":"";}
@@ -1212,19 +1231,22 @@ $("fq-next-btn").onclick=function(){
     $("fq-r-score").textContent="Your score: "+total+" of 10";
     $("fq-r-verdict").textContent=v; $("fq-r-body").textContent=body;
     show("fq-result");
+    renderFqTurnstile();
   }
 };
 $("fq-send-btn").onclick=function(){
   var btn=$("fq-send-btn"), status=$("fq-send-status");
   var name=$("fq-name").value.trim(), biz=$("fq-biz").value.trim(), email=$("fq-email").value.trim();
   var total=window.__fqTotal||0, pk=window.__fqPicks||[];
-  function showStatus(msg,ok){ status.textContent=msg; status.style.display="block"; status.style.color=ok?"#4ade80":"#f87171"; }
+  function showStatus(msg,ok){ var cs=getComputedStyle(document.documentElement); status.textContent=msg; status.style.display="block"; status.style.color=ok?(cs.getPropertyValue("--fq-status-ok").trim()||"#4ade80"):(cs.getPropertyValue("--fq-status-err").trim()||"#f87171"); }
   if(!name){ showStatus("Add your name so we know whose audit this is.",false); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showStatus("That email doesn't look right \u2014 the audit is sent there, so check it and try again.",false); return; }
+  var token=fqTurnstileToken||(document.querySelector('#fq-turnstile textarea[name="cf-turnstile-response"]')||{}).value;
+  if(!token){ showStatus("Complete the quick verification check above, then press send again.",false); return; }
   var lines=QUESTIONS.map(function(it,i){var ai=pk[i];return (i+1)+". "+it.q+"\n   -> "+(ai!=null?it.a[ai][0]:"(skipped)");}).join("\n");
   var message="Free audit request \u2014 Front-Door Check (sofritostudio.com homepage)\nBusiness: "+(biz||"(not given)")+"\nScore: "+total+" of 10\n\nMy Front-Door Check answers:\n"+lines+"\n\nPlease send the free audit to the email I gave.";
   btn.disabled=true; var original=btn.textContent; btn.textContent="Sending\u2026";
-  fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,email:email,business_name:biz,message:message,source:"front-door-check"})})
+  fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,email:email,business_name:biz,message:message,source:"front-door-check",turnstile_token:token})})
   .then(function(res){ return res.json().catch(function(){return {};}).then(function(data){ return {ok:res.ok,data:data}; }); })
   .then(function(r){
     if(!r.ok){ throw new Error(r.data && r.data.error ? r.data.error : "send failed"); }
@@ -1238,6 +1260,11 @@ $("fq-send-btn").onclick=function(){
   })
   .catch(function(err){
     btn.disabled=false; btn.textContent=original;
+    // The token was consumed by the attempt — reset the widget so a
+    // retry verifies fresh instead of resending a spent token. (Null
+    // first: the reset's re-solve callback sets the replacement.)
+    fqTurnstileToken=null;
+    if(window.turnstile && fqWidgetId!==undefined){ try{ turnstile.reset(fqWidgetId); }catch(e){} }
     showStatus("That didn't go through"+(err && err.message && err.message!=="send failed" ? ": "+err.message : "")+". Try again, or email hello@sofritostudio.com directly.",false);
   });
 };
