@@ -18,11 +18,10 @@
     else document.addEventListener('DOMContentLoaded', fn);
   }
 
-  function setStatus(id, html, ok) {
+  function setStatus(id, text, ok) {
     var el = document.getElementById(id);
     if (!el) return;
-    el.textContent = '';
-    el.innerHTML = html;
+    el.textContent = text;
     el.className = 'text-sm ' + (ok === false ? 'text-red-600' : 'text-green-600');
   }
 
@@ -283,7 +282,22 @@
         .then(function (r) {
           return r.json().then(function (b) {
             if (!r.ok) throw new Error('newsletter');
-            setStatus('guide-status', 'It\'s on the way. Check your inbox for the guide. <a href="' + (b.guide_url || '#') + '" class="underline text-white hover:text-orange-100">Download it now ￫</a>', true);
+            setStatus('guide-status', 'It\'s on the way. Check your inbox for the guide.', true);
+            var guideUrl = b.guide_url || '#';
+            try {
+              var gUrl = new URL(guideUrl);
+              if (gUrl.protocol === 'https:' && gUrl.hostname === location.hostname) {
+                var link = document.createElement('a');
+                link.href = guideUrl;
+                link.textContent = 'Download it now ￫';
+                link.className = 'underline text-white hover:text-orange-100 ml-2';
+                var statusEl = document.getElementById('guide-status');
+                if (statusEl) {
+                  statusEl.appendChild(document.createTextNode(' '));
+                  statusEl.appendChild(link);
+                }
+              }
+            } catch (e) { /* guide URL invalid, skip link */ }
             track('guide_subscribe', { email: email });
             zaraz('Guide Subscribe', { email: email, source: 'guide' });
             ttqIdentify({ email: email }, function () {
@@ -410,4 +424,9 @@
     tiktokPageLevel();
     track('page_view', { referrer: document.referrer || null });
   });
+
+  // Test hook: expose setStatus for regression testing
+  if (typeof window !== 'undefined') {
+    window.__test_setStatus = setStatus;
+  }
 })();
