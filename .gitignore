@@ -61,6 +61,11 @@ README.md
 fix_product_pages.py
 sofrito-example/
 
+# QA evidence under qa/ is inspectable evidence: result logs and READMEs
+# inside qa/ are intentionally committed (cross-venture qa/ convention).
+!qa/**/*.log
+!qa/**/README.md
+
 # Legacy workflows (moved to SofritoStudio-Legacy)
 .github/workflows/blog-amp.yml
 .github/workflows/marketing-daily.yml

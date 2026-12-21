@@ -1,0 +1,44 @@
+ENV {"runTs":"2026-12-21T00-04-50","playwright":"1.66.1 (npx cache)","browserEngine":"C:/Users/josho/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe","browserVersion":"156.0.8078.4","node":"v26.15.0","target":"C:/Users/josho/AppData/Local/Temp/opencode/sofrito-mer007/pivot-site/public","branch":"fix/mer-007-contrast-completion @ 7829d0e","networkPolicy":"all non-localhost requests aborted"}
+
+PASS [A1] homepage quiz start button (dark theme) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(194, 65, 12)","fontSize":16,"fontWeight":"700","ratio":5.18,"required":4.5,"largeText":false,"visible":true,"text":"Start the check"}
+PASS [A2] homepage quiz next button (dark theme) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(194, 65, 12)","fontSize":16,"fontWeight":"700","ratio":5.18,"required":4.5,"largeText":false,"visible":true,"text":"Next question"}
+FAIL [A3] homepage quiz send button (green, dark theme) :: {"error":"result screen not reached"}
+PASS [A4] light-theme orange-400 text on rendered background :: {"fg":"rgb(194, 65, 12)","bg":"rgb(250, 247, 242)","fontSize":11,"fontWeight":"700","ratio":4.85,"required":4.5,"largeText":false,"visible":true,"text":"Founding Client Round — 10 spots"}
+PASS [A4b] light theme actually applied after toggle :: {"orangeElementCount":6}
+FAIL [A5] scoreboard figure label (#EA580C on dark) :: {"fg":"rgb(234, 88, 12)","bg":"rgb(250, 247, 242)","fontSize":11,"fontWeight":"600","ratio":3.33,"required":4.5,"largeText":false,"visible":true,"text":"FIG. 01 — LIVE SCOREBOARD"}
+FAIL [A6] scoreboard portfolio link (#EA580C on dark) :: {"fg":"rgb(234, 88, 12)","bg":"rgb(250, 247, 242)","fontSize":15,"fontWeight":"600","ratio":3.33,"required":4.5,"largeText":false,"visible":true,"text":"View live site →"}
+PASS [A7] scoreboard link focus-visible outline declared :: {"outlineColor":"rgb(234, 88, 12)"}
+FAIL [A-console] no unexpected console errors (homepage, dark) :: {"errors":["Failed to load resource: net::ERR_FAILED","Failed to load resource: net::ERR_FAILED","Failed to load resource: the server responded with a status of 404 (Not Found)","Failed to load resource: net::ERR_FAILED","Failed to load resource: net::ERR_FAILED"]}
+PASS [B0] apply trigger present
+PASS [B1] open: focus lands immediately on close button :: {"active":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true}}
+PASS [B2] open: card semantics (role/aria-modal/label, not hidden) :: {"state":{"open":true,"inert":false,"ariaHidden":null,"role":"dialog","ariaModal":"true","ariaLabel":"Apply for a founding spot","scrimAriaHidden":"true"}}
+PASS [B3] open: scrim aria-hidden stays true :: {"scrimAriaHidden":"true"}
+PASS [B4] open: background body children inert (modal isolation) :: {"sampleCount":4,"nonInert":[]}
+PASS [B5] focus trap: Tab from last focusable wraps into card :: {"afterTab":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true},"focusableCount":10}
+PASS [B6] focus trap: Shift+Tab from first focusable wraps into card :: {"afterShift":{"tag":"BUTTON","cls":"rounded-full w-full bg-orange-600 text-white font-bold text-","id":"submit-btn","inCard":true}}
+PASS [B7] Escape: dialog closed :: {"open":false}
+PASS [B8] Escape: focus restored to invoker (not in card) :: {"active":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false}}
+PASS [B9] Escape: card re-inerted and aria-hidden :: {"inert":true,"ariaHidden":"true"}
+PASS [B10] Escape: background inert released :: {"nonReleased":0}
+PASS [B11] closed card not tabbable (inert works) :: {"afterTabs":{"tag":"A","cls":"pf-link","id":"","inCard":false}}
+PASS [B12] rapid open/close: no stale focus inside card after 700ms :: {"active":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false},"open":false}
+PASS [B13] reopen x3: open/close consistency across all three exit paths :: {"details":[{"cycle":0,"closeVia":"close-button","ok":true},{"cycle":1,"closeVia":"scrim","ok":true},{"cycle":2,"closeVia":"escape","ok":true}]}
+FAIL [B-console] no unexpected console errors (dialog suite) :: {"errors":["Failed to load resource: net::ERR_FAILED","Failed to load resource: net::ERR_FAILED","Failed to load resource: the server responded with a status of 404 (Not Found)"]}
+PASS [C1] mobile 375px: open focuses inside card :: {"active":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true}}
+PASS [C2] mobile 375px: Escape restores focus outside card :: {"restored":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false}}
+PASS [C3] mobile 375px: no horizontal overflow with dialog closed
+FAIL [C-console] no unexpected console errors (mobile suite) :: {"errors":["Failed to load resource: net::ERR_FAILED","Failed to load resource: net::ERR_FAILED","Failed to load resource: the server responded with a status of 404 (Not Found)"]}
+PASS [D0] prefers-reduced-motion honored by the page
+PASS [D1] reduced motion: open focuses immediately inside card :: {"active":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true}}
+PASS [D2] reduced motion: Escape restores focus :: {"restored":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false}}
+FAIL [D-console] no unexpected console errors (reduced-motion suite) :: {"errors":["Failed to load resource: net::ERR_FAILED","Failed to load resource: net::ERR_FAILED","Failed to load resource: the server responded with a status of 404 (Not Found)"]}
+FAIL [E1] quiz.html start button (white on achiote) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(228, 87, 46)","fontSize":17,"fontWeight":"700","ratio":3.68,"required":4.5,"largeText":false,"visible":true,"text":"Start the check"}
+FAIL [E2] quiz.html kicker (achiote on paper) :: {"fg":"rgb(228, 87, 46)","bg":"rgb(255, 253, 247)","fontSize":12,"fontWeight":"700","ratio":3.62,"required":4.5,"largeText":false,"visible":true,"text":"The Front-Door Check · 60 seconds"}
+FAIL [E3] quiz.html brand span (achiote on cream) :: {"fg":"rgb(228, 87, 46)","bg":"rgb(251, 243, 228)","fontSize":13,"fontWeight":"700","ratio":3.34,"required":4.5,"largeText":false,"visible":true,"text":"Studio"}
+PASS [E4] quiz.html send button (white on green) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(46, 91, 52)","fontSize":17,"fontWeight":"700","ratio":7.89,"required":4.5,"largeText":false,"visible":false,"text":"Send my answers — get the free audit"}
+FAIL [E5] quiz.html next button (white on achiote) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(228, 87, 46)","fontSize":17,"fontWeight":"700","ratio":3.68,"required":4.5,"largeText":false,"visible":false,"text":"See my score"}
+FAIL [E6] quiz.html score line (achiote on paper) :: {"fg":"rgb(228, 87, 46)","bg":"rgb(255, 253, 247)","fontSize":15,"fontWeight":"700","ratio":3.62,"required":4.5,"largeText":false,"visible":true,"text":"Your score: 10 of 10"}
+FAIL [E7] quiz.html display em (large text, achiote on cream) :: {"fg":"rgb(228, 87, 46)","bg":"rgb(251, 243, 228)","fontSize":44,"fontWeight":"400","ratio":3.34,"required":4.5,"largeText":false,"visible":true,"text":"right now."}
+FAIL [E-console] no unexpected console errors (quiz page suite) :: {"errors":["Failed to load resource: net::ERR_FAILED"]}
+
+SUMMARY 26/40 passed, 14 failed

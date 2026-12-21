@@ -1,0 +1,70 @@
+ENV {"runTs":"2026-12-21T00-13-47","playwright":"1.66.1 (npx cache)","browserEngine":"C:/Users/josho/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe","browserVersion":"156.0.8078.4","node":"v26.15.0","target":"C:/Users/josho/AppData/Local/Temp/opencode/sofrito-mer007/pivot-site/public","branch":"fix/mer-007-contrast-completion (working tree: 7829d0e + MER-007 completion fixes)","networkPolicy":"all non-localhost requests aborted"}
+
+PASS [A1] homepage quiz start button (dark theme) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(194, 65, 12)","fontSize":16,"fontWeight":"700","ratio":5.18,"required":4.5,"largeText":false,"visible":true,"text":"Start the check"}
+PASS [A2] homepage quiz next button (dark theme) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(194, 65, 12)","fontSize":16,"fontWeight":"700","ratio":5.18,"required":4.5,"largeText":false,"visible":true,"text":"Next question"}
+PASS [A3] homepage quiz send button (green, dark theme) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(46, 91, 52)","fontSize":16,"fontWeight":"700","ratio":7.89,"required":4.5,"largeText":false,"visible":true,"text":"Send my answers — get the free audit"}
+PASS [A5] scoreboard figure label (#EA580C on dark) :: {"fg":"rgb(234, 88, 12)","bg":"rgb(9, 9, 11)","fontSize":11,"fontWeight":"600","ratio":5.59,"required":4.5,"largeText":false,"visible":true,"text":"FIG. 01 — LIVE SCOREBOARD"}
+PASS [A6] scoreboard portfolio link (#EA580C on dark) :: {"fg":"rgb(234, 88, 12)","bg":"rgb(9, 9, 11)","fontSize":15,"fontWeight":"600","ratio":5.59,"required":4.5,"largeText":false,"visible":true,"text":"View live site →"}
+PASS [A7] scoreboard link focus-visible outline declared :: {"outlineColor":"rgb(234, 88, 12)"}
+PASS [A-console] suite A (homepage dark): no uncaught page errors :: {"errors":[]}
+PASS [A-console-res] suite A (homepage dark): all local static assets resolve :: {"blockedExternalExpected":2,"localIssues":[],"apiNotServedByStaticServer":["/api/founding-status"]}
+PASS [A4] light-theme orange-400 text on rendered background :: {"fg":"rgb(194, 65, 12)","bg":"rgb(250, 247, 242)","fontSize":11,"fontWeight":"700","ratio":4.85,"required":4.5,"largeText":false,"visible":true,"text":"Founding Client Round — 10 spots"}
+PASS [A4b] light theme actually applied after toggle :: {"orangeElementCount":6}
+PASS [A2-console] suite A2 (light theme): no uncaught page errors :: {"errors":[]}
+PASS [A2-console-res] suite A2 (light theme): all local static assets resolve :: {"blockedExternalExpected":2,"localIssues":[],"apiNotServedByStaticServer":["/api/founding-status"]}
+PASS [B0] apply trigger present
+PASS [B1] open: focus lands immediately on close button :: {"active":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true}}
+PASS [B2] open: card semantics (role/aria-modal/label, not hidden) :: {"state":{"open":true,"inert":false,"ariaHidden":null,"role":"dialog","ariaModal":"true","ariaLabel":"Apply for a founding spot","scrimAriaHidden":"true"}}
+PASS [B3] open: scrim aria-hidden stays true :: {"scrimAriaHidden":"true"}
+PASS [B4] open: background body children inert (modal isolation) :: {"sampleCount":4,"nonInert":[]}
+PASS [B5] focus trap: Tab from last focusable wraps into card :: {"afterTab":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true},"focusableCount":10}
+PASS [B6] focus trap: Shift+Tab from first focusable wraps into card :: {"afterShift":{"tag":"BUTTON","cls":"rounded-full w-full bg-orange-600 text-white font-bold text-","id":"submit-btn","inCard":true}}
+PASS [B7] Escape: dialog closed :: {"open":false}
+PASS [B8] Escape: focus restored to invoker (not in card) :: {"active":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false}}
+PASS [B9] Escape: card re-inerted and aria-hidden :: {"inert":true,"ariaHidden":"true"}
+PASS [B10] Escape: background inert released :: {"nonReleased":0}
+PASS [B11] closed card not tabbable (inert works) :: {"afterTabs":{"tag":"A","cls":"pf-link","id":"","inCard":false}}
+PASS [B12] rapid open/close: no stale focus inside card after 700ms :: {"active":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false},"open":false}
+PASS [B13] reopen x3: open/close consistency across all three exit paths :: {"details":[{"cycle":0,"closeVia":"close-button","ok":true},{"cycle":1,"closeVia":"scrim","ok":true},{"cycle":2,"closeVia":"escape","ok":true}]}
+PASS [B-console] suite B (dialog): no uncaught page errors :: {"errors":[]}
+PASS [B-console-res] suite B (dialog): all local static assets resolve :: {"blockedExternalExpected":2,"localIssues":[],"apiNotServedByStaticServer":["/api/founding-status"]}
+PASS [C1] mobile 375px: open focuses inside card :: {"active":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true}}
+PASS [C2] mobile 375px: Escape restores focus outside card :: {"restored":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false}}
+PASS [C3] mobile 375px: no horizontal overflow with dialog closed
+PASS [C-console] suite C (mobile): no uncaught page errors :: {"errors":[]}
+PASS [C-console-res] suite C (mobile): all local static assets resolve :: {"blockedExternalExpected":2,"localIssues":[],"apiNotServedByStaticServer":["/api/founding-status"]}
+PASS [D0] prefers-reduced-motion honored by the page
+PASS [D1] reduced motion: open focuses immediately inside card :: {"active":{"tag":"BUTTON","cls":"fs-close","id":"","inCard":true}}
+PASS [D2] reduced motion: Escape restores focus :: {"restored":{"tag":"A","cls":"rounded-full bg-orange-600 text-white text-center text-xs fo","id":"","inCard":false}}
+PASS [D-console] suite D (reduced motion): no uncaught page errors :: {"errors":[]}
+PASS [D-console-res] suite D (reduced motion): all local static assets resolve :: {"blockedExternalExpected":2,"localIssues":[],"apiNotServedByStaticServer":["/api/founding-status"]}
+PASS [E1] quiz.html start button (white on achiote) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(176, 66, 31)","fontSize":17,"fontWeight":"700","ratio":5.76,"required":4.5,"largeText":false,"visible":true,"text":"Start the check"}
+PASS [E2] quiz.html kicker (achiote on paper) :: {"fg":"rgb(176, 66, 31)","bg":"rgb(255, 253, 247)","fontSize":12,"fontWeight":"700","ratio":5.66,"required":4.5,"largeText":false,"visible":true,"text":"The Front-Door Check · 60 seconds"}
+PASS [E3] quiz.html brand span (achiote on cream) :: {"fg":"rgb(176, 66, 31)","bg":"rgb(251, 243, 228)","fontSize":13,"fontWeight":"700","ratio":5.22,"required":4.5,"largeText":false,"visible":true,"text":"Studio"}
+PASS [E4] quiz.html send button (white on green) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(46, 91, 52)","fontSize":17,"fontWeight":"700","ratio":7.89,"required":4.5,"largeText":false,"visible":false,"text":"Send my answers — get the free audit"}
+PASS [E5] quiz.html next button (white on achiote) :: {"fg":"rgb(255, 255, 255)","bg":"rgb(176, 66, 31)","fontSize":17,"fontWeight":"700","ratio":5.76,"required":4.5,"largeText":false,"visible":false,"text":"See my score"}
+PASS [E6] quiz.html score line (achiote on paper) :: {"fg":"rgb(176, 66, 31)","bg":"rgb(255, 253, 247)","fontSize":15,"fontWeight":"700","ratio":5.66,"required":4.5,"largeText":false,"visible":true,"text":"Your score: 10 of 10"}
+PASS [E7] quiz.html display em (large text, achiote on cream) :: {"fg":"rgb(228, 87, 46)","bg":"rgb(251, 243, 228)","fontSize":44,"fontWeight":"400","ratio":3.34,"required":3,"largeText":true,"visible":true,"text":"right now."}
+PASS [E-console] suite E (quiz page): no uncaught page errors :: {"errors":[]}
+PASS [E-console-res] suite E (quiz page): all local static assets resolve :: {"blockedExternalExpected":1,"localIssues":[],"apiNotServedByStaticServer":[]}
+PASS [F0] light theme active for suite F
+PASS [F1] light: quiz lede text :: {"fg":"rgb(82, 82, 91)","bg":"rgb(253, 252, 250)","fontSize":16.5,"fontWeight":"400","ratio":7.54,"required":4.5,"largeText":false,"visible":true,"text":"Answer like a customer, not like the own"}
+PASS [F2] light: scoreboard figure label on dark panel :: {"fg":"rgb(234, 88, 12)","bg":"rgb(24, 24, 27)","fontSize":11,"fontWeight":"600","ratio":4.98,"required":4.5,"largeText":false,"visible":true,"text":"FIG. 01 — LIVE SCOREBOARD"}
+PASS [F3] light: scoreboard heading on dark panel :: {"fg":"rgb(243, 235, 221)","bg":"rgb(24, 24, 27)","fontSize":46,"fontWeight":"600","ratio":14.97,"required":3,"largeText":true,"visible":true,"text":"Built. Not Promised."}
+PASS [F4] light: scoreboard body text on dark panel :: {"fg":"rgb(207, 198, 180)","bg":"rgb(24, 24, 27)","fontSize":17.5,"fontWeight":"400","ratio":10.45,"required":4.5,"largeText":false,"visible":true,"text":"Real websites this studio designed and b"}
+PASS [F5] light: scoreboard portfolio link on dark panel :: {"fg":"rgb(234, 88, 12)","bg":"rgb(24, 24, 27)","fontSize":15,"fontWeight":"600","ratio":4.98,"required":4.5,"largeText":false,"visible":true,"text":"View live site →"}
+PASS [F6] light: scoreboard caption text on dark panel :: {"fg":"rgb(207, 198, 180)","bg":"rgb(24, 24, 27)","fontSize":15.5,"fontWeight":"400","ratio":10.45,"required":4.5,"largeText":false,"visible":true,"text":"A client portal for creative studios. Cl"}
+PASS [F7] light: quiz kicker :: {"fg":"rgb(194, 65, 12)","bg":"rgb(253, 252, 250)","fontSize":12,"fontWeight":"700","ratio":5.05,"required":4.5,"largeText":false,"visible":true,"text":"Question 1 of 5"}
+PASS [F8] light: quiz question heading :: {"fg":"rgb(24, 24, 27)","bg":"rgb(253, 252, 250)","fontSize":26,"fontWeight":"400","ratio":17.28,"required":3,"largeText":true,"visible":true,"text":"A hungry customer taps your website link"}
+PASS [F9] light: quiz answer button (unselected) :: {"fg":"rgb(39, 39, 42)","bg":"rgb(255, 255, 255)","fontSize":16.5,"fontWeight":"400","ratio":14.89,"required":4.5,"largeText":false,"visible":true,"text":"It loads fast and looks like us"}
+PASS [F10] light: quiz insight text after answering :: {"fg":"rgb(63, 63, 70)","bg":"rgb(241, 242, 238)","fontSize":15.5,"fontWeight":"400","ratio":9.29,"required":4.5,"largeText":false,"visible":true,"text":"The hard truth: a dead or stale link is "}
+PASS [F11] light: quiz next button :: {"fg":"rgb(255, 255, 255)","bg":"rgb(194, 65, 12)","fontSize":16,"fontWeight":"700","ratio":5.18,"required":4.5,"largeText":false,"visible":true,"text":"Next question"}
+PASS [F12] light: quiz selected answer button :: {"fg":"rgb(39, 39, 42)","bg":"rgb(253, 239, 227)","fontSize":16.5,"fontWeight":"400","ratio":13.22,"required":4.5,"largeText":false,"visible":true,"text":"It loads fast and looks like us"}
+PASS [F13] light: dialog title on dark card :: {"fg":"rgb(255, 255, 255)","bg":"rgb(12, 12, 14)","fontSize":22,"fontWeight":"700","ratio":19.54,"required":3,"largeText":true,"visible":true,"text":"Claim one of 10 founding spots."}
+PASS [F14] light: dialog sub text on dark card :: {"fg":"rgb(161, 161, 170)","bg":"rgb(12, 12, 14)","fontSize":14,"fontWeight":"400","ratio":7.63,"required":4.5,"largeText":false,"visible":true,"text":"No charge to apply. We read every applic"}
+PASS [F15] light: dialog kicker on dark card :: {"fg":"rgb(251, 146, 60)","bg":"rgb(12, 12, 14)","fontSize":11,"fontWeight":"700","ratio":8.63,"required":4.5,"largeText":false,"visible":true,"text":"Founding Client Round"}
+PASS [F16] light: status tokens are AA-compliant (#15803d / #b91c1c) :: {"tokens":{"ok":"#15803d","err":"#b91c1c"},"ok":5.02,"err":6.47}
+PASS [F-console] suite F (light theme): no uncaught page errors :: {"errors":[]}
+PASS [F-console-res] suite F (light theme): all local static assets resolve :: {"blockedExternalExpected":2,"localIssues":[],"apiNotServedByStaticServer":["/api/founding-status"]}
+
+SUMMARY 66/66 passed, 0 failed
