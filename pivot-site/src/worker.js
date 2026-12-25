@@ -34,7 +34,7 @@
 // ============================================================
 
 import { isoCutoffSql } from './lib/pure.js';
-import { dispatchEmailOutbox } from './lib/outbox.js';
+import { dispatchEmailOutbox, persistIntakeEmails } from './lib/outbox.js';
 import { CORS, stripCors, json, fail, authorized, readJson, verifyTurnstile, nowIso, legacyRedirectFor, badBody, sha256Hex, nowEpoch, escapeHtml, uuid, bodyTooLarge, MAX_WEBHOOK_BYTES, BUSINESS_TYPES, CHANNELS, PACKAGE_FALLBACK, scoreLead, readWebhookText } from './lib/http.js';
 import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, processWebhookMessage, sweepStaleQueuedEmails } from './lib/email.js';
 import { createStripeCheckoutSession, ensureFreshCheckoutUrl, getSessionPriceCents, getStripeCheckoutSession, handleStripeWebhook, handleInvoiceStatus, handleInvoiceReconcile, handleInvoiceTrigger } from './lib/billing.js';
@@ -325,26 +325,31 @@ async function handleApiLead(request, env, ctx) {
       channel: lead.channel,
     })
   );
-  ctx.waitUntil(
-    Promise.all([
-      enqueueEmail(env, {
-        kind: 'email',
-        to: lead.email,
-        template: 'lead_acknowledgement.html',
-        subject: 'Thanks for reaching out - Sofrito Studio',
-        data: { name: lead.name, checkout_status_text: checkoutStatusText, checkout_action: checkoutAction },
-        lead_id: lead.id,
-      }),
-      enqueueEmail(env, {
-        kind: 'email',
-        to: env.NOTIFICATION_EMAIL || '',
-        template: 'new-lead-notify.html',
-        subject: `New lead received: ${lead.name}`,
-        data: { lead: ownerLead, siteUrl: env.SITE_URL || '' },
-        lead_id: lead.id,
-      }),
-    ])
-  );
+  // Durable delivery (fix phase, 2026-12-16): persist both emails to
+  // the outbox, then dispatch. The intake key carries the submit key
+  // (or the submission timestamp when the caller sent none) because a
+  // resubmission of this lead is a NEW event — a fresh checkout with a
+  // fresh link in the acknowledgement — while a replay of the same
+  // event must not duplicate.
+  await persistIntakeEmails(env, `lead:${lead.id}:${submitKey || lead.created_at}`, [
+    {
+      kind: 'email',
+      to: lead.email,
+      template: 'lead_acknowledgement.html',
+      subject: 'Thanks for reaching out - Sofrito Studio',
+      data: { name: lead.name, checkout_status_text: checkoutStatusText, checkout_action: checkoutAction },
+      lead_id: lead.id,
+    },
+    {
+      kind: 'email',
+      to: env.NOTIFICATION_EMAIL || '',
+      template: 'new-lead-notify.html',
+      subject: `New lead received: ${lead.name}`,
+      data: { lead: ownerLead, siteUrl: env.SITE_URL || '' },
+      lead_id: lead.id,
+    },
+  ]);
+  ctx.waitUntil(dispatchEmailOutbox(env));
 
   return json({ ok: true, id: lead.id, created_at: lead.created_at, checkout_url: checkoutUrl }, 201);
 }
@@ -443,14 +448,23 @@ async function handleFoundingApplication(request, env, ctx) {
   const created_at = nowIso();
   const notes = `Showcase: ${showcase_link || '—'}` + (message ? `\n\nAnything else: ${message}` : '');
 
-  const existing = await env.DB.prepare(`SELECT id FROM leads WHERE id = ? LIMIT 1`).bind(id).first();
+  const existing = await env.DB.prepare(`SELECT id, notes FROM leads WHERE id = ? LIMIT 1`).bind(id).first();
   if (existing) {
+    // Notes preservation (fix phase, 2026-12-16): the founder's CRM
+    // notes live in this column, so a reapplication must not overwrite
+    // them with the freshly composed application note. The new note is
+    // appended behind a dated separator; an identical repost leaves
+    // the stored notes untouched.
+    const priorNotes = String(existing.notes || '').trim();
+    const mergedNotes = priorNotes && !priorNotes.includes(notes)
+      ? `${priorNotes}\n\n--- Reapplication ${created_at.slice(0, 10)} ---\n${notes}`
+      : priorNotes || notes;
     await env.DB.prepare(
       `UPDATE leads SET name = ?, phone = COALESCE(NULLIF(?, ''), phone),
         business_name = ?, business_type = COALESCE(NULLIF(?, ''), business_type),
         message = ?, notes = ?, updated_at = ?, submit_key = COALESCE(?, submit_key)
        WHERE id = ?`
-    ).bind(name, phone, business_name, business_type, fit_reason, notes, created_at, submitKey, id).run();
+    ).bind(name, phone, business_name, business_type, fit_reason, mergedNotes, created_at, submitKey, id).run();
     return json({ ok: true, id, duplicate: true }, 200);
   }
 
@@ -465,26 +479,29 @@ async function handleFoundingApplication(request, env, ctx) {
   // The existing lead.new consumer (Zapier → Sheets) picks this up as a lead;
   // the channel field distinguishes founding applications downstream.
   ctx.waitUntil(enqueueWebhook(env, 'lead.new', { ...app, channel: 'founding_application', source: 'founding_round' }));
-  ctx.waitUntil(
-    Promise.all([
-      enqueueEmail(env, {
-        kind: 'email',
-        to: env.NOTIFICATION_EMAIL || '',
-        template: 'founding-application-notify.html',
-        subject: `New founding application: ${name} — ${business_name}`,
-        data: { app },
-        lead_id: id,
-      }),
-      enqueueEmail(env, {
-        kind: 'email',
-        to: email,
-        template: 'founding-application-ack.html',
-        subject: 'We got your founding application — Sofrito Studio',
-        data: { name },
-        lead_id: id,
-      }),
-    ])
-  );
+  // Durable delivery (fix phase, 2026-12-16): persist both emails to
+  // the outbox, then dispatch — same tier as the payment emails.
+  // Notifications fire only on first creation (a reapplication returns
+  // duplicate above), so the application id keys the intake event.
+  await persistIntakeEmails(env, `founding:${id}`, [
+    {
+      kind: 'email',
+      to: env.NOTIFICATION_EMAIL || '',
+      template: 'founding-application-notify.html',
+      subject: `New founding application: ${name} — ${business_name}`,
+      data: { app },
+      lead_id: id,
+    },
+    {
+      kind: 'email',
+      to: email,
+      template: 'founding-application-ack.html',
+      subject: 'We got your founding application — Sofrito Studio',
+      data: { name },
+      lead_id: id,
+    },
+  ]);
+  ctx.waitUntil(dispatchEmailOutbox(env));
 
   return json({ ok: true, id, created_at }, 201);
 }
@@ -552,10 +569,87 @@ async function handleContact(request, env, ctx) {
   // bounding amplification. Receipt-recovery behavior is unchanged: the
   // replay checks below still run for requests that pass this gate.
   const ipForRl = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+  // Atomic D1 counter (migration 0022): one upsert statement
+  // increments and returns the count, exact under concurrency.
+  // (The original PR #48 version counted in KV with a
+  // read/increment/write sequence whose write was deferred to
+  // waitUntil — concurrent requests could all read the same count
+  // and pass, so the cap was advisory under parallelism. That
+  // finding, raised on independent review, is what this replaces.)
+  // Failure posture (decided, fix phase): GRACEFUL DEGRADATION.
+  // /api/contact is a lead-capture path — if the counter store
+  // fails (e.g. an unmigrated environment), the endpoint degrades
+  // to the best-effort KV counter below (same key, same
+  // 10-per-5-minute cap) and logs loudly. It never fails fully
+  // open (the KV cap still applies; only exactness under
+  // concurrency is lost while degraded) and never fails closed
+  // (a counter outage must not block legitimate submissions).
+  // HONEST BOUND on the fallback (GPT residual finding): the KV
+  // counter enforces the cap SEQUENTIALLY only. Its read /
+  // increment / deferred-write sequence is the same non-atomic
+  // class as the original PR #48 design, so under concurrency it
+  // is best-effort — parallel requests can read the same count
+  // and pass. Concurrent enforcement is NOT claimed on this
+  // evidence; the forced-failure runtime test proves the
+  // sequential cap only. The fallback is a degraded mode entered
+  // solely on D1 counter failure; the atomic D1 counter above is
+  // the enforcement of record whenever it is reachable.
+  // Evidenced by the runtime test 'contact IP limiter degrades
+  // to the KV counter when the D1 counter fails'.
   const ipRlKey = `rl:contact-ip:${ipForRl}`;
-  const ipCount = parseInt(await env.CONFIG.get(ipRlKey) || '0', 10);
-  if (ipCount >= 10) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
-  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 300 }));
+  let ipCount = null;
+  try {
+    const nowS = Math.floor(Date.now() / 1000);
+    const row = await env.DB.prepare(
+      `INSERT INTO rate_limit_counters (key, window_start, count) VALUES (?1, ?2, 1)
+       ON CONFLICT(key) DO UPDATE SET
+         count = CASE WHEN window_start <= ?3 THEN 1 ELSE count + 1 END,
+         window_start = CASE WHEN window_start <= ?3 THEN ?2 ELSE window_start END
+       RETURNING count`
+    ).bind(ipRlKey, nowS, nowS - 300).first();
+    ipCount = Number(row && row.count);
+    if (!Number.isFinite(ipCount)) throw new Error('counter returned no row');
+  } catch (e) {
+    console.error('contact IP counter (D1) failed; KV fallback', e.message);
+    // Distinguish a MISSING key (normal first request in the
+    // window: prior count 0) from a PRESENT but unparseable value
+    // (counter corruption: log it as such). Either way the
+    // availability posture holds — count from the parsed value
+    // when finite, else from 0 — but corruption is never silent.
+    const stored = await env.CONFIG.get(ipRlKey);
+    let prior = 0;
+    if (stored !== null && stored !== undefined) {
+      const parsed = parseInt(stored, 10);
+      if (Number.isFinite(parsed)) prior = parsed;
+      else console.error('contact IP counter (KV fallback): stored value unparseable — counter corruption; counting from 0');
+    }
+    ipCount = prior + 1;
+    ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount), { expirationTtl: 300 }));
+  }
+  if (ipCount > 10) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
+
+  // Turnstile gate (fix phase, 2026-12-16): every NEW /api/contact
+  // submission must carry a valid token — the per-IP counter above is
+  // containment, not a bot check, and on its own it let one IP queue
+  // two emails per accepted post. One exemption: a standalone replay
+  // whose submit_key already maps to a stored lead returns the
+  // original receipt without verification — receipt recovery, because
+  // tokens are single-use and short-lived, so a lost-receipt retry
+  // could never present a fresh one. A failed verification re-checks
+  // for a just-committed twin (concurrent double-submit) before
+  // failing, so the twin still lands on the receipt.
+  if (standalone) {
+    const receipt = await existingQuizReceipt();
+    if (receipt) return receipt;
+  }
+  const turnstileToken = String(body.turnstile_token || body['cf-turnstile-response'] || '').trim();
+  if (!(await verifyTurnstile(env, turnstileToken))) {
+    if (standalone) {
+      const receipt = await existingQuizReceipt();
+      if (receipt) return receipt;
+    }
+    return fail('Turnstile verification failed.', 422);
+  }
 
   const rlKey = testLead ? `rl:quiz-test:${email}` : `rl:contact:${email}`;
   if (!standalone && !testLead) {
@@ -607,29 +701,38 @@ async function handleContact(request, env, ctx) {
   if (testLead) return json({ ok: true, id: lead.id, score: lead.score }, 201);
 
   const baseData = { lead, lang, siteUrl: env.SITE_URL || '' };
-  ctx.waitUntil(Promise.all([
-    enqueueEmail(env, {
+  // Durable delivery (fix phase, 2026-12-16): both notifications persist
+  // to the email outbox before the receipt returns; the immediate
+  // dispatch rides waitUntil and the hourly outbox sweep redelivers
+  // anything it misses, instead of a lost queue message sitting
+  // 'queued' until the stale-queued sweep fails it. The lead id is
+  // unique per accepted submission (a fresh uuid, or derived from the
+  // standalone submit key), so it keys the intake event. Test-mode
+  // leads return earlier and stay silent.
+  await persistIntakeEmails(env, `contact:${lead.id}`, [
+    {
       kind: 'email',
       to: email,
       template: 'form-confirm.html',
       subject: lang === 'es' ? 'Recibimos tu mensaje — Sofrito Studio' : 'Your message is in — Sofrito Studio',
       data: baseData,
       lead_id: lead.id,
-    }),
-    // Owner notification — the S-1 pattern (same EMAIL_QUEUE -> Resend path,
-    // same tracking/suppression discipline as the founding and lead handlers).
-    // Before this, a contact or standalone-quiz lead persisted and acked the
-    // customer but never told the owner; visibility rode the lead.new webhook
-    // and the CRM alone. Test-mode leads return earlier and stay silent.
-    enqueueEmail(env, {
+    },
+    // Owner notification — the S-1 pattern (same tracking/suppression
+    // discipline as the founding and lead handlers). Before this, a
+    // contact or standalone-quiz lead persisted and acked the customer
+    // but never told the owner; visibility rode the lead.new webhook
+    // and the CRM alone.
+    {
       kind: 'email',
       to: env.NOTIFICATION_EMAIL || '',
       template: 'new-lead-notify.html',
       subject: `New lead received: ${lead.name}`,
       data: { lead, siteUrl: env.SITE_URL || '' },
       lead_id: lead.id,
-    }),
-  ]));
+    },
+  ]);
+  ctx.waitUntil(dispatchEmailOutbox(env));
   ctx.waitUntil(enqueueWebhook(env, 'lead.new', { ...lead, lang }));
   // Standalone quiz measurement uses the privacy-filtered Umami events.
   if (!standalone) {
