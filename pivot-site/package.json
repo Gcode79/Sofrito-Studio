@@ -19,7 +19,7 @@
     "test:payments": "node scripts/test-payments.js",
     "lint": "eslint src scripts",
     "test:runtime": "node --test scripts/test-runtime.js",
-    "test:unit": "node --import ./tests/html-loader.mjs --test tests/combined-founding-storage.test.mjs tests/combined-notify-render.test.mjs tests/founding-emails.test.mjs tests/founding-message.test.mjs tests/partner-signup-notify.test.mjs tests/http-hardening.test.mjs tests/sitemap-routing.test.mjs",
+    "test:unit": "node --import ./tests/html-loader.mjs --test tests/combined-founding-storage.test.mjs tests/combined-notify-render.test.mjs tests/founding-emails.test.mjs tests/founding-message.test.mjs tests/partner-signup-notify.test.mjs tests/http-hardening.test.mjs tests/sitemap-routing.test.mjs tests/mer-007-contrast.test.mjs",
     "test:all": "npm run test:queue && npm run test:payments && npm run test:runtime && npm run test:unit"
   },
   "devDependencies": {
