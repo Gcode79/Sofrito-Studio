@@ -34,7 +34,7 @@ kv "site/config" '{"email":"hello@sofritostudio.com","socials":{"instagram":"htt
 
 echo "=== packages ==="
 kv "packages/session"       '{"name":"Sofrito Session","category":"session","description":"1:1 brand session","price_cents":40000,"billing":"one_time","cta":"Book a Sofrito Session"}'
-kv "packages/sprint"        '{"name":"Brand & Web Sprint","category":"project","description":"Brand + website in 48 hours","price_cents":99700,"billing":"one_time","cta":"Start the Sprint"}'
+kv "packages/sprint"        '{"name":"Brand & Web Sprint","category":"project","description":"Brand + website within two business days of written direction approval","price_cents":99700,"billing":"one_time","cta":"Start the Sprint"}'
 
 echo "=== feature flags ==="
 kv "features/lead-capture"       "on"

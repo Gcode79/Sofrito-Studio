@@ -184,7 +184,7 @@ async function tiktokTrack(env, { event, eventId, user, page, contents, value, c
           event,
           event_id: eventId,
           event_time: Math.floor(Date.now() / 1000),
-          test_event_code: 'TEST95993',
+          ...(env.TIKTOK_TEST_EVENT_CODE ? { test_event_code: env.TIKTOK_TEST_EVENT_CODE } : {}),
           user: norm,
           ...(Object.keys(context).length ? { context } : {}),
           properties: {
@@ -427,13 +427,19 @@ async function sentPaymentEmailAlready(env, template, leadId, paymentKey) {
 
 // Store the paid amount and payment identity in the same update. A missing
 // migration must fail the webhook so Stripe retries after it is applied.
+// A new payment also resets the credit basis (migration 0023): refunds
+// and disputes against the PREVIOUS payment must not shrink or suspend
+// this payment's credit. The reset rides the same guarded update, so a
+// redelivery of an already-processed payment cannot wipe a refund that
+// landed against it in the meantime.
 async function updateLeadPaidState(env, leadId, paidAt, amountCents, paymentIntent, paymentKey) {
   const id = typeof paymentIntent === 'string' ? paymentIntent : paymentIntent?.id;
   const key = paymentKey || id;
   if (!key || !Number.isFinite(paidAt)) throw new Error('Payment identity and timestamp are required');
   await env.DB.batch([
     env.DB.prepare(
-      `UPDATE leads SET status = 'paid', paid_at = ?, paid_amount_cents = ?, stripe_payment_intent_id = ?
+      `UPDATE leads SET status = 'paid', paid_at = ?, paid_amount_cents = ?, stripe_payment_intent_id = ?,
+         refunded_amount_cents = 0, dispute_open = 0
        WHERE id = ? AND (paid_at IS NULL OR paid_at <= ?)
          AND NOT EXISTS (SELECT 1 FROM stripe_payments WHERE id = ?)`
     ).bind(paidAt, amountCents, id || null, leadId, paidAt, key),
@@ -445,6 +451,76 @@ async function updateLeadPaidState(env, leadId, paidAt, amountCents, paymentInte
 // P2-3 reader: the amount the lead actually paid, or null when unknown
 // (pre-existing paid rows, or the column absent pre-migration). Callers fall
 // back to getSessionPriceCents(env).
+// Credit basis: what the lead paid, what came back out, and whether
+// the funds are currently pulled by an open dispute (migration 0023,
+// maintained by the refund/dispute handlers). Before that migration
+// lands the extra columns are absent — fall back to the paid amount
+// alone (the pre-0023 behavior) rather than failing the read, the
+// same schema tolerance getLeadPaidAmountCents has always had.
+// FAIL-SAFE (GPT residual finding): the legacy fallback is ONLY for
+// the genuine pre-schema error (the basis columns do not exist yet).
+// Any OTHER read failure returns readFailed — the resolver treats
+// it as ambiguous, because a failed read must never silently
+// authorize full credit the way the old broad catch did (it
+// returned the paid amount with refunded=0 / disputeOpen=false on
+// every error, including post-migration D1 failures).
+async function getLeadCreditBasis(env, leadId) {
+  if (!leadId) return null;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT paid_amount_cents, refunded_amount_cents, dispute_open FROM leads WHERE id = ? LIMIT 1`
+    )
+      .bind(leadId)
+      .first();
+    if (!row) return null;
+    const paid = Number(row.paid_amount_cents);
+    const refunded = Number(row.refunded_amount_cents);
+    return {
+      paid: Number.isFinite(paid) && paid > 0 ? Math.round(paid) : null,
+      refunded: Number.isFinite(refunded) && refunded > 0 ? Math.round(refunded) : 0,
+      disputeOpen: Number(row.dispute_open) === 1,
+    };
+  } catch (e) {
+    if (/no such column/i.test(String((e && e.message) || e))) {
+      return { paid: await getLeadPaidAmountCents(env, leadId), refunded: 0, disputeOpen: false };
+    }
+    console.error('credit basis read failed; treating as ambiguous', leadId, e.message);
+    return { paid: null, refunded: 0, disputeOpen: false, readFailed: true };
+  }
+}
+
+// Verified session credit: the amount a lead VERIFIABLY paid for
+// their Session and still RETAINS (leads.paid_amount_cents minus
+// leads.refunded_amount_cents — refunds and lost disputes reduce the
+// basis as their events land). Returns { cents, ambiguous }:
+// - retained amount on record -> { retained amount, false }
+// - the payment was returned in full (refund, or dispute closed
+//   lost) -> { 0, false }: no credit remains, and nothing is left
+//   to reconcile — the full price is simply due.
+// - a dispute is OPEN against the payment -> { 0, true, suspended:
+//   true } AMBIGUOUS: the funds are pulled while the dispute runs,
+//   so the credit suspends exactly like an unverified amount; the
+//   dispute's close restores it (won) or voids it (lost).
+// - a paid state exists (caller passes hasPaidState) but NO verified
+//   amount -> { 0, true } AMBIGUOUS: the caller must not assume the
+//   current price was paid; route to founder reconciliation.
+// - the basis READ FAILED (any error other than the pre-0023 schema
+//   absence) -> { 0, true } AMBIGUOUS: a failed read proves nothing
+//   about the money, so it can never authorize credit.
+// - no paid state and no amount -> { 0, false } (never paid: no
+//   credit, and nothing to reconcile).
+// The current KV price is NEVER a substitute for a past payment.
+async function resolveSessionCreditCents(env, leadId, hasPaidState) {
+  const basis = await getLeadCreditBasis(env, leadId);
+  if (basis && basis.readFailed) return { cents: 0, ambiguous: true };
+  if (basis && basis.paid) {
+    const retained = basis.paid - basis.refunded;
+    if (retained <= 0) return { cents: 0, ambiguous: false };
+    if (basis.disputeOpen) return { cents: 0, ambiguous: true, suspended: true };
+    return { cents: retained, ambiguous: false };
+  }
+  return { cents: 0, ambiguous: !!hasPaidState };
+}
 async function getLeadPaidAmountCents(env, leadId) {
   if (!leadId) return null;
   try {
@@ -475,4 +551,5 @@ export {
   sentPaymentEmailAlready,
   updateLeadPaidState,
   getLeadPaidAmountCents,
+  resolveSessionCreditCents,
 };

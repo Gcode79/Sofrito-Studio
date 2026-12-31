@@ -6,7 +6,7 @@
 
 import { json, fail, uuid, nowIso, daySince, formatSessionDate, paidAtMs, PACKAGE_FALLBACK, calendlyPrefillUrl, nowEpoch, readWebhookText } from './http.js';
 import { isoCutoffSql } from './pure.js';
-import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents } from './email.js';
+import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
 import { getSessionPriceCents, ensureFreshCheckoutUrl, splitMilestoneAmounts } from './billing.js';
 import { bookingLead } from './booking.js';
 
@@ -45,20 +45,33 @@ async function handleUnbilledFinalSweep(env) {
     // collectible final balance is the full $997 sprint price, not $597.
     // Quoting $597 here would risk under-billing a late session.
     let creditExpired = false;
-    const booking = await env.DB.prepare(
-      `SELECT scheduled_for FROM calendly_bookings
-       WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
-       ORDER BY scheduled_for ASC LIMIT 1`
-    )
-      .bind(row.id)
-      .first();
-    const anchor = (booking && booking.scheduled_for) || row.paid_at;
+    // Anchor to the payment time first; latest booking as fallback
+    // (the oldest-booking anchor could expire a newer credit early).
+    let anchor = row.paid_at || null;
+    if (!anchor) {
+      const booking = await env.DB.prepare(
+        `SELECT scheduled_for FROM calendly_bookings
+         WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+         ORDER BY scheduled_for DESC LIMIT 1`
+      )
+        .bind(row.id)
+        .first();
+      anchor = (booking && booking.scheduled_for) || null;
+    }
     if (anchor) creditExpired = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000) > 30;
     const sprintCents = (PACKAGE_FALLBACK.sprint || {}).price_cents || 99700;
     // P2-3: credit what the client actually paid (falls back to the KV
     // price for pre-existing paid rows or pre-migration).
-    const paidCents = await getLeadPaidAmountCents(env, row.id);
-    const sessionCents = creditExpired ? 0 : (paidCents || Number(await getSessionPriceCents(env)));
+    // These rows are paid leads by construction, so a missing
+    // verified amount is AMBIGUOUS: never quote a balance built on
+    // the current price. Skip the notify (it stays eligible) and
+    // log for founder reconciliation.
+    const credit = await resolveSessionCreditCents(env, row.id, true);
+    if (credit.ambiguous && !creditExpired) {
+      console.error('unbilled-final notify skipped: paid lead without a verified session amount', row.id);
+      continue;
+    }
+    const sessionCents = creditExpired ? 0 : credit.cents;
     const finalCents = splitMilestoneAmounts(sprintCents, sessionCents).final;
     const finalBalance = `$${(finalCents / 100).toFixed(0)}`;
     const creditNote = creditExpired
@@ -121,7 +134,8 @@ async function handleBookingSafetyNet(env) {
     }
     if (days >= 7 && !(await sentAlready(env, 'unbooked-session-notify.html', lead.id))) {
       // The paid amount, not a hardcoded $400: SESSION_PRICE_CENTS may be overridden.
-      const paidDollars = `$${(Number(await getSessionPriceCents(env)) / 100).toFixed(0)}`;
+      const paidAmt = await getLeadPaidAmountCents(env, lead.id);
+      const paidDollars = paidAmt ? `$${(paidAmt / 100).toFixed(0)}` : 'a session payment (amount unverified)';
       await enqueueEmail(env, {
         kind: 'email',
         to: env.NOTIFICATION_EMAIL || '',
@@ -468,8 +482,17 @@ async function weeklyDigest(env) {
   const rev24h = await env.DB.prepare(
     `SELECT COALESCE(SUM(amount_cents),0) AS total FROM revenue WHERE occurred_at >= ${isoCutoffSql('-24 hours')} AND paid = 1`
   ).first();
+  // Windowed to 7d and internal/test leads excluded: the previous all-time
+  // count presented the owner's September test leads as current abandonments
+  // (Dec 28 digest read "2" with zero genuine prospect checkouts on record).
   const abandoned = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM leads WHERE checkout_started_at IS NOT NULL AND paid_at IS NULL AND checkout_started_at < unixepoch() - 7200`
+    `SELECT COUNT(*) AS n FROM leads
+      WHERE checkout_started_at IS NOT NULL AND paid_at IS NULL
+        AND checkout_started_at < unixepoch() - 7200
+        AND checkout_started_at >= unixepoch() - 604800
+        AND lower(email) NOT LIKE '%@example.%'
+        AND lower(email) NOT LIKE 'joshortiz%@gmail.com'
+        AND lower(email) != 'j.ortiz1148@gmail.com'`
   ).first();
   const booked7d = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM calendly_bookings WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days') AND (status IS NULL OR status != 'cancelled')`
@@ -487,7 +510,7 @@ async function weeklyDigest(env) {
     `<p><strong>Checkouts started (24h):</strong> ${checkouts24h.n || 0}</p>`,
     `<p><strong>Payments completed (24h):</strong> ${paid24h.n || 0}</p>`,
     `<p><strong>Revenue collected (24h):</strong> $${((rev24h.total || 0) / 100).toFixed(2)}</p>`,
-    `<p><strong>Abandoned checkouts:</strong> ${abandoned.n || 0}</p>`,
+    `<p><strong>Abandoned checkouts (7d, excl. internal/test):</strong> ${abandoned.n || 0}</p>`,
     `<p><strong>Sessions booked (7d):</strong> ${booked7d.n || 0}</p>`,
     `<p><strong>MTD revenue:</strong> $${((mtdRev.total || 0) / 100).toFixed(2)}</p>`,
     `<p><strong>MTD orders:</strong> ${mtdOrders.n || 0}</p>`,

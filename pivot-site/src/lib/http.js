@@ -185,7 +185,7 @@ const CHANNELS = ['sprint_page', 'boh_sprint_page', 'sprint_boh', 'api', 'calend
 // ------------------------------------------------------------
 const PACKAGE_FALLBACK = {
   session: { name: 'Sofrito Session', description: '1:1 brand session', price_cents: 40000, billing: 'one_time' },
-  sprint: { name: 'Brand & Web Sprint', description: 'Brand + website in 48 hours', price_cents: 99700, billing: 'one_time' },
+  sprint: { name: 'Brand & Web Sprint', description: 'Brand + website within two business days of written direction approval', price_cents: 99700, billing: 'one_time' },
 };
 
 const DEFAULT_WEIGHTS = {

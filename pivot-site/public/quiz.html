@@ -6,6 +6,7 @@
 <title>The Front-Door Check — Sofrito Studio</title>
 <meta name="description" content="Five quick questions that show whether your website and profiles are sending customers to you — or to the place down the street. Free audit from Sofrito Studio.">
 <script src="/js/instrument.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <style>
   :root{
     --green:#2E5B34; --green-deep:#1E3D23; --achiote:#E4572E; --cream:#FBF3E4; --paper:#FFFDF7;
@@ -102,6 +103,7 @@
           <input class="fi" id="f-biz" type="text" placeholder="e.g. Delgado's Kitchen">
           <label class="fl" for="f-email">Email — where the audit goes</label>
           <input class="fi" id="f-email" required type="email" autocomplete="email" placeholder="you@yourbusiness.com">
+          <div id="quiz-turnstile" style="margin-top:14px"></div>
           <button class="send" id="btn-send" type="submit">Send my answers — get the free audit</button>
         </form>
         <p class="fineprint" id="send-status" role="status" aria-live="polite"></p>
@@ -182,10 +184,28 @@ $("btn-next").onclick = function(){
     $("r-verdict").textContent = v;
     $("r-body").textContent = body;
     show("scr-result");
+    renderQuizTurnstile();
     trackQuiz("quiz_completed");
   }
 };
 var submitKey;
+// Turnstile for the /api/contact send (fix phase, 2026-12-16): same
+// site key and compact-widget pattern as the homepage forms. Rendered
+// lazily when the result screen shows — the form is display:none
+// until then, and a challenge rendered hidden may never solve. The
+// token is single-use; a retry after a lost receipt needs none (the
+// server returns the stored receipt for the same submit_key), and a
+// failed attempt resets the widget so the next try verifies fresh.
+var quizTurnstileToken = null, quizWidgetId;
+function renderQuizTurnstile() {
+  if (quizWidgetId !== undefined) return;
+  if (!window.turnstile || !$("quiz-turnstile")) { setTimeout(renderQuizTurnstile, 250); return; }
+  quizWidgetId = window.turnstile.render("#quiz-turnstile", {
+    sitekey: "0x4AAAAAAFAfcfVLJKtjbuO8",
+    size: "compact",
+    callback: function(token) { quizTurnstileToken = token; }
+  });
+}
 $("quiz-request").onsubmit = async function(event) {
   event.preventDefault();
   var button = $("btn-send");
@@ -212,7 +232,8 @@ $("quiz-request").onsubmit = async function(event) {
       body: JSON.stringify({
         name: name, email: email, business_name: $("f-biz").value.trim(),
         message: "Front-Door Check audit request\nScore: " + total + " of 10\n\n" + answers.join("\n"),
-        source: "front-door-check-standalone", submit_key: submitKey, test_mode: testMode
+        source: "front-door-check-standalone", submit_key: submitKey, test_mode: testMode,
+        turnstile_token: quizTurnstileToken
       })
     });
     var receipt = await response.json();
@@ -223,6 +244,12 @@ $("quiz-request").onsubmit = async function(event) {
   } catch {
     fields.forEach(function(field) { field.readOnly = false; });
     button.disabled = false;
+    // The token was consumed by the attempt (or never issued) — reset
+    // the widget so the retry verifies fresh instead of resending a
+    // spent token. A retry of an accepted request needs no token at
+    // all: the same submit_key returns the stored receipt.
+    quizTurnstileToken = null;
+    if (window.turnstile && quizWidgetId !== undefined) { try { window.turnstile.reset(quizWidgetId); } catch (e) {} }
     status.textContent = "We couldn’t confirm your request. Your answers are here. Try again, or email hello@sofritostudio.com.";
     return;
   }

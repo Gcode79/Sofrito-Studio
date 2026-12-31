@@ -7,7 +7,7 @@
 import { flattenInvoiceMetadata, extractIndividualRefund, shouldAttemptStripeInvoice, resolvePaymentKey, isoCutoffSql } from './pure.js';
 import { json, fail, nowIso, nowEpoch, uuid, calendlyPrefillUrl, readJson, badBody, readWebhookText, hmacSha256, safeEqual, PACKAGE_FALLBACK, paidAtMs } from './http.js';
 import { persistPaymentEmails, dispatchEmailOutbox } from './outbox.js';
-import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, sentPaymentEmailAlready, updateLeadPaidState, getLeadPaidAmountCents } from './email.js';
+import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, sentPaymentEmailAlready, updateLeadPaidState, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
 import { recordAttributionForPaidLead } from './affiliates.js';
 
 // SESSION_PRICE_CENTS lives in KV so the price can change without a deploy,
@@ -372,25 +372,42 @@ async function handleInvoiceTrigger(request, env, ctx) {
   let daysSinceSession = null;
   let creditExpired = false;
   if (milestone === 'final' && project.lead_id) {
-    const booking = await env.DB.prepare(
-      `SELECT scheduled_for FROM calendly_bookings
-       WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
-       ORDER BY scheduled_for ASC LIMIT 1`
-    ).bind(project.lead_id).first();
-    const anchor = (booking && booking.scheduled_for) || project.session_paid_at;
+    // Anchor to the credited session's own payment time first; the
+    // booking fallback takes the LATEST non-cancelled booking. (The
+    // previous rule anchored to the OLDEST booking, so a repeat
+    // purchaser's newer session credit could expire early.)
+    let anchor = project.session_paid_at || null;
+    if (!anchor) {
+      const booking = await env.DB.prepare(
+        `SELECT scheduled_for FROM calendly_bookings
+         WHERE lead_id = ? AND (status IS NULL OR status != 'cancelled')
+         ORDER BY scheduled_for DESC LIMIT 1`
+      ).bind(project.lead_id).first();
+      anchor = (booking && booking.scheduled_for) || null;
+    }
     if (anchor) {
       daysSinceSession = Math.floor((Date.now() - paidAtMs(anchor)) / 86400000);
       creditExpired = daysSinceSession > 30;
     }
   }
   const honorExpired = String(body.honor_expired_credit || '').toLowerCase() === 'true';
-  // P2-3: credit what the client actually paid, not the current KV price —
-  // the founder may have changed SESSION_PRICE_CENTS since the payment.
-  // Falls back to the KV price for pre-existing paid rows (or pre-migration).
+  // Credit ONLY a verified paid Session amount. The KV price is the
+  // price of a NEW session; it is never evidence of what this client
+  // paid. A paid state with no verified amount is AMBIGUOUS (e.g. a
+  // pre-migration row): refuse the final invoice and route to founder
+  // reconciliation rather than assuming the current price was paid.
   let sessionCreditCents = Number(await getSessionPriceCents(env));
   if (milestone === 'final' && project.lead_id) {
-    const paidCents = await getLeadPaidAmountCents(env, project.lead_id);
-    if (paidCents) sessionCreditCents = paidCents;
+    const credit = await resolveSessionCreditCents(env, project.lead_id, !!project.session_paid_at);
+    if (credit.ambiguous && (!creditExpired || honorExpired)) {
+      // Only refuse when the credit would actually be applied. An
+      // expired credit changes nothing: the full price is due either
+      // way, so no assumption about the amount is needed.
+      return fail(credit.suspended
+        ? 'session payment is under dispute; founder reconciliation is required before the final invoice can be issued'
+        : 'session payment is on record without a verified amount; founder reconciliation is required before the final invoice can be issued', 409);
+    }
+    sessionCreditCents = credit.cents;
   }
   const sessionPriceForSplit = (milestone === 'final' && creditExpired && !honorExpired)
     ? 0
@@ -628,99 +645,227 @@ async function insertRevenue(env, ctx, row, lead = null) {
 // the evidence deadline. On close: won → funds return, lead restored to
 // 'paid' (only if still 'disputed', so an intervening refund wins); lost →
 // money is gone, treated like a refund.
+// The credit basis (migration 0023) moves with the dispute: opened →
+// dispute_open suspends the session credit while the funds are pulled;
+// won → the flag clears and the credit is restored; lost → the disputed
+// amount folds into refunded_amount_cents, voiding that credit.
 async function handleDisputeEvent(env, ctx, event) {
-  const dispute = event.data.object || {};
-  const isCreated = event.type === 'charge.dispute.created';
-  const won = dispute.status === 'won';
-  const amountCents = Number(dispute.amount || 0);
+  let dispute = event.data.object || {};
+  // An inquiry escalating to a real dispute can arrive as an update.
+  // Movement keys are dispute-scoped, so ordinary updates cannot debit twice.
+  const isCreated = event.type !== 'charge.dispute.closed';
+  const inquiry = String(dispute.status || '').startsWith('warning_');
+  if (!dispute.id) throw new Error('Missing dispute identity');
   const occurredAt = new Date(event.created * 1000).toISOString();
 
-  // Resolve the payer email: dispute.charge may be an expanded object or an id.
+  // Resolve the lead by PAYMENT IDENTITY, never by email: a dispute
+  // on an old purchase must not mark the customer's current purchase
+  // disputed (the refund handler has always carried this rule; the
+  // dispute handler now follows it too). The charge's payment_intent
+  // matches leads.stripe_payment_intent_id (migration 0018). The
+  // credit-basis writes below carry the same payment-intent
+  // condition in their WHERE clauses, so the binding is atomic -
+  // resolution alone would leave a resolve/write race against a
+  // repurchase rotating the lead's payment intent.
   let chargeId = '';
-  let email = '';
+  let paymentIntentId = '';
   const chargeRef = dispute.charge;
   if (chargeRef && typeof chargeRef === 'object') {
     chargeId = String(chargeRef.id || '');
-    email = String(
-      chargeRef.receipt_email ||
-      (chargeRef.billing_details && chargeRef.billing_details.email) ||
-      ''
-    ).trim().toLowerCase();
+    paymentIntentId = String(
+      typeof chargeRef.payment_intent === 'string'
+        ? chargeRef.payment_intent
+        : (chargeRef.payment_intent && chargeRef.payment_intent.id) || ''
+    );
   } else {
     chargeId = String(chargeRef || '');
     if (chargeId && env.STRIPE_API_KEY) {
       try {
         const ch = await stripeRequest(env, 'GET', `/charges/${chargeId}`);
-        email = String(
-          ch.receipt_email ||
-          (ch.billing_details && ch.billing_details.email) ||
-          ''
-        ).trim().toLowerCase();
+        paymentIntentId = String(
+          typeof ch.payment_intent === 'string'
+            ? ch.payment_intent
+            : (ch.payment_intent && ch.payment_intent.id) || ''
+        );
       } catch (e) {
         console.error('dispute charge lookup failed', chargeId, e.message);
       }
     }
   }
 
-  const lead = email
+  const lead = paymentIntentId
     ? await env.DB.prepare(
-        `SELECT id, name, email FROM leads WHERE email = ? AND status IN ('paid', 'disputed') ORDER BY paid_at DESC LIMIT 1`
-      ).bind(email).first()
+        `SELECT id, name, email FROM leads WHERE stripe_payment_intent_id = ? LIMIT 1`
+      ).bind(paymentIntentId).first()
     : null;
+  if (!lead) {
+    // Unmatched dispute: the contra entry is still recorded below
+    // (with no lead attached) and the founder alert fires from it;
+    // no lead's status is touched on an unverified match.
+    console.error('dispute could not be matched to a lead by payment intent', dispute.id || '', paymentIntentId || '(none)');
+  }
 
-  if (isCreated) {
-    await insertRevenue(env, ctx, {
-      occurred_at: occurredAt,
-      source: 'stripe',
-      source_id: event.id,
-      session_id: chargeId,
-      amount_cents: -amountCents,
-      currency: dispute.currency || 'usd',
-      description: 'dispute opened',
-      metadata: { event_type: event.type },
-      paid: false,
-    }, lead);
+  // Historical upgrade (pre-0025 rows were keyed by Stripe EVENT id and stored
+  // no charge/payment/dispute identity, so UNIQUE(source_id) cannot see a
+  // replay and no closure row exists). Amount and direction cannot prove the
+  // same dispute: never rename or claim a legacy row. Any matching legacy
+  // movement is ambiguous, so preserve the ledger untouched and record this
+  // event for founder/Stripe reconciliation. This decision applies ONLY to
+  // the revenue ledger; current-payment restriction below still follows the
+  // authoritative payment identity and provider state.
+  const movementKey = `dispute:${dispute.id}:${isCreated ? 'opened' : 'won'}`;
+  async function legacyMovementCount(signedCents, paid) {
+    const rows = await env.DB.prepare(
+      `SELECT source_id FROM revenue
+       WHERE source = 'stripe' AND source_id NOT LIKE 'dispute:%'
+         AND amount_cents = ? AND paid = ?
+         AND description ${isCreated ? "= 'dispute opened'" : "LIKE 'dispute won%'"}
+       LIMIT 50`
+    ).bind(signedCents, paid ? 1 : 0).all();
+    return (rows.results || []).length;
+  }
+  async function closureAlreadyRecorded() {
+    if (!paymentIntentId) return false;
+    const row = await env.DB.prepare(
+      `SELECT 1 AS found FROM dispute_closures
+       WHERE payment_intent_id = ? AND dispute_id = ? LIMIT 1`
+    ).bind(paymentIntentId, dispute.id).first();
+    return !!(row && row.found);
+  }
+
+  let amountCents = Number(dispute.amount || 0);
+  let ambiguousCandidates = 0;
+  if (isCreated && !inquiry) {
+    ambiguousCandidates = await legacyMovementCount(-amountCents, false);
+    // Only when the ledger match is ambiguous and no terminal closure is on
+    // record can a late created notification be mistaken for a new dispute.
+    // Ask Stripe for the dispute's current state when provider access exists;
+    // if unavailable, the event snapshot remains the authoritative fallback
+    // and an active created event must not be suppressed.
+    if (ambiguousCandidates && paymentIntentId && env.STRIPE_API_KEY && !(await closureAlreadyRecorded())) {
+      try {
+        const provider = await stripeRequest(env, 'GET', `/disputes/${encodeURIComponent(dispute.id)}`);
+        if (provider && typeof provider === 'object') {
+          if (typeof provider.status === 'string') dispute = { ...dispute, status: provider.status };
+          if (Number.isFinite(Number(provider.amount))) amountCents = Number(provider.amount);
+        }
+      } catch (e) {
+        console.error('dispute provider lookup failed; using webhook snapshot', dispute.id, e.message);
+      }
+    }
+  }
+  const status = String(dispute.status || '');
+  const won = status === 'won';
+  const isWarning = inquiry || status.startsWith('warning_');
+  const providerTerminal = isCreated && ['won', 'lost', 'charge_refunded', 'warning_closed'].includes(status);
+
+  // Apply current-payment state independently of ledger ambiguity. An active
+  // event opens the dispute against its payment; a terminal event records the
+  // closure, whose trigger updates payment_disputes and the lead's credit
+  // basis. A closure already on record is never reopened by a late opening.
+  if (isWarning) {
+    // Inquiry only. Notify below without changing credit or moving money.
+  } else if (!isCreated || providerTerminal) {
+    if (paymentIntentId) {
+      await env.DB.prepare(
+        `INSERT INTO dispute_closures(payment_intent_id, dispute_id, outcome, amount_cents)
+         VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`
+      ).bind(paymentIntentId, dispute.id, status, amountCents).run();
+    }
+  } else if (paymentIntentId) {
+    const openDispute = env.DB.prepare(
+      `INSERT INTO payment_disputes (payment_intent_id, dispute_id, status, amount_cents)
+       SELECT ?, ?, 'open', ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM dispute_closures WHERE payment_intent_id = ? AND dispute_id = ?
+       )
+       ON CONFLICT(payment_intent_id, dispute_id) DO UPDATE SET
+         amount_cents = excluded.amount_cents,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       WHERE payment_disputes.status = 'open'`
+    ).bind(paymentIntentId, dispute.id, amountCents, paymentIntentId, dispute.id);
     if (lead) {
-      await env.DB.prepare(`UPDATE leads SET status = 'disputed' WHERE id = ? AND status = 'paid'`).bind(lead.id).run();
+      const markLeadDisputed = env.DB.prepare(
+        `UPDATE leads SET dispute_open = 1,
+            status = CASE WHEN status = 'paid' THEN 'disputed' ELSE status END
+         WHERE id = ? AND stripe_payment_intent_id = ?
+           AND EXISTS (SELECT 1 FROM payment_disputes
+                       WHERE payment_intent_id = ? AND dispute_id = ? AND status = 'open')`
+      ).bind(lead.id, paymentIntentId, paymentIntentId, dispute.id);
+      await env.DB.batch([openDispute, markLeadDisputed]);
+    } else {
+      await openDispute.run();
+    }
+  }
+
+  // Ledger movement (or reconciliation queue) runs after current-payment
+  // state. If reconciliation fails, the payment remains correctly restricted
+  // or closed and Stripe's retry can queue the historical event without
+  // partial state rollback. Ambiguous legacy rows are never modified.
+  if (isCreated && !isWarning) {
+    if (ambiguousCandidates) {
+      console.error('ambiguous legacy dispute ledger movement; routed to reconciliation', dispute.id, 'candidates', ambiguousCandidates);
+      await env.DB.prepare(
+        `INSERT INTO dispute_reconciliation
+          (event_id, event_type, dispute_id, payment_intent_id, charge_id, amount_cents, currency, outcome, candidate_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING`
+      ).bind(event.id, event.type, dispute.id, paymentIntentId, chargeId, amountCents, dispute.currency || 'usd', providerTerminal ? status : 'opened', ambiguousCandidates).run();
+    } else {
+      await insertRevenue(env, ctx, {
+        occurred_at: occurredAt,
+        source: 'stripe',
+        source_id: movementKey,
+        session_id: chargeId,
+        amount_cents: -amountCents,
+        currency: dispute.currency || 'usd',
+        description: 'dispute opened',
+        metadata: { event_type: event.type, stripe_event_id: event.id },
+        paid: false,
+      }, lead);
     }
   } else if (won) {
-    await insertRevenue(env, ctx, {
-      occurred_at: occurredAt,
-      source: 'stripe',
-      source_id: event.id,
-      session_id: chargeId,
-      amount_cents: amountCents,
-      currency: dispute.currency || 'usd',
-      description: 'dispute won — funds returned',
-      metadata: { event_type: event.type },
-      paid: true,
-    }, lead);
-    if (lead) {
-      await env.DB.prepare(`UPDATE leads SET status = 'paid' WHERE id = ? AND status = 'disputed'`).bind(lead.id).run();
-    }
-  } else {
-    // lost (or any other terminal state): money is gone — same as a refund.
-    if (lead) {
-      await env.DB.prepare(`UPDATE leads SET status = 'refunded' WHERE id = ? AND status IN ('paid', 'disputed')`).bind(lead.id).run();
+    ambiguousCandidates = await legacyMovementCount(amountCents, true);
+    if (ambiguousCandidates) {
+      console.error('ambiguous legacy dispute ledger movement; routed to reconciliation', dispute.id, 'candidates', ambiguousCandidates);
+      await env.DB.prepare(
+        `INSERT INTO dispute_reconciliation
+          (event_id, event_type, dispute_id, payment_intent_id, charge_id, amount_cents, currency, outcome, candidate_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING`
+      ).bind(event.id, event.type, dispute.id, paymentIntentId, chargeId, amountCents, dispute.currency || 'usd', 'won', ambiguousCandidates).run();
+    } else {
+      await insertRevenue(env, ctx, {
+        occurred_at: occurredAt,
+        source: 'stripe',
+        source_id: movementKey,
+        session_id: chargeId,
+        amount_cents: amountCents,
+        currency: dispute.currency || 'usd',
+        description: 'dispute won — funds returned',
+        metadata: { event_type: event.type, stripe_event_id: event.id },
+        paid: true,
+      }, lead);
     }
   }
 
   const evidenceDue = dispute.evidence_details && dispute.evidence_details.due_by
     ? new Date(dispute.evidence_details.due_by * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '—';
-  const outcome = isCreated ? 'opened' : won ? 'WON — funds returned' : 'LOST — funds withdrawn';
+  const openingNotification = isCreated && !providerTerminal;
+  const outcome = isWarning ? 'Inquiry — no funds moved' : openingNotification ? 'opened'
+    : (won || isWarning) ? 'WON — funds returned'
+    : 'LOST — funds withdrawn';
   // Stripe delivers webhooks at-least-once: the ledger row above is deduped
   // by UNIQUE(source_id) and the lead-status transitions are conditional, so
-  // the founder email is the only non-idempotent step — guard it on the
+  // the founder email is the only non-idempotent step - guard it on the
   // Stripe event id so a redelivery can't duplicate it.
   if (await emailRecordedByEvent(env, 'dispute-notify.html', event.id)) return;
   await enqueueEmail(env, {
     kind: 'email',
     to: env.NOTIFICATION_EMAIL || '',
     template: 'dispute-notify.html',
-    subject: `[Dispute ${isCreated ? 'opened' : won ? 'won' : 'lost'}] ${lead?.name || email || chargeId} — $${(amountCents / 100).toFixed(2)}`,
+    subject: `[Dispute ${isWarning ? 'inquiry' : openingNotification ? 'opened' : (won || isWarning) ? 'won' : 'lost'}] ${lead?.name || '(unmatched — reconcile in Stripe)'} — $${(amountCents / 100).toFixed(2)}`,
     data: {
-      lead: lead || { name: email || '(no matching lead — look up in Stripe)', email: email || '' },
+      lead: lead || { name: '(no matching lead — look up in Stripe)', email: '' },
       amount: (amountCents / 100).toFixed(2),
       outcome,
       reason: dispute.reason || '',
@@ -802,7 +947,8 @@ async function handleStripeWebhook(request, env, ctx) {
   // founder alert. NOTE: these events only arrive if charge.dispute.*
   // is subscribed on the Stripe endpoint — that subscription is on the
   // Dashboard side.
-  if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.closed') {
+  if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.closed' ||
+      (event.type === 'charge.dispute.updated' && ['needs_response','under_review'].includes(event.data.object.status))) {
     const live = event.livemode === true;
     if (live) {
       await handleDisputeEvent(env, ctx, event);
@@ -1005,34 +1151,50 @@ async function handleStripeWebhook(request, env, ctx) {
   // keep nudging them to book and the founder gets false "unbooked" alerts.
   // Full refunds (amount_refunded >= amount) flip the lead to 'refunded' and
   // alert the founder. Partial refunds leave the lead paid.
+  // EVERY refund — partial included — also maintains the credit basis
+  // (migration 0023): the cumulative refunded amount is SET from the
+  // charge (never incremented), so resolveSessionCreditCents credits
+  // only what was retained and a redelivery cannot double-subtract.
+  // The SET is MONOTONIC (MAX against the recorded value): Stripe
+  // delivers at-least-once and not in order, so an older refund event
+  // carrying a smaller cumulative amount_refunded can arrive AFTER a
+  // newer one — it must never reduce the recorded basis and inflate
+  // the retained credit.
   // Refunds match by payment intent, never by email: a refund of an older
   // purchase must not invalidate the current one.
-  if (isLive && refundCharge && refundCharge.amount_refunded >= refundCharge.amount) {
+  if (isLive && refundCharge) {
     const paymentIntent = typeof refundCharge.payment_intent === 'string'
       ? refundCharge.payment_intent : refundCharge.payment_intent?.id;
+    const fullyRefunded = refundCharge.amount_refunded >= refundCharge.amount;
     if (paymentIntent) {
       const refundedLead = await env.DB.prepare(
         `SELECT id, name, email FROM leads WHERE stripe_payment_intent_id = ? LIMIT 1`
       ).bind(paymentIntent).first();
       if (refundedLead) {
         await env.DB.prepare(
-          `UPDATE leads SET status = 'refunded' WHERE id = ? AND stripe_payment_intent_id = ? AND status IN ('paid','disputed')`
-        ).bind(refundedLead.id, paymentIntent).run();
-        // Await notification enqueue so a provider retry can recover failures.
-        if (!await emailRecordedByEvent(env, 'refund-notify.html', event.id)) {
-          await enqueueEmail(env, {
-            kind: 'email',
-            to: env.NOTIFICATION_EMAIL || '',
-            template: 'refund-notify.html',
-            subject: `[Refund] ${refundedLead.name} — session refunded`,
-            data: {
-              lead: refundedLead,
-              amount: (refundCharge.amount_refunded / 100).toFixed(2),
-              siteUrl: env.SITE_URL || '',
-            },
-            metadata: { event_id: event.id },
-            lead_id: refundedLead.id,
-          });
+          `UPDATE leads SET refunded_amount_cents = MAX(COALESCE(refunded_amount_cents, 0), ?)
+           WHERE id = ? AND stripe_payment_intent_id = ?`
+        ).bind(Math.max(0, Number(refundCharge.amount_refunded) || 0), refundedLead.id, paymentIntent).run();
+        if (fullyRefunded) {
+          await env.DB.prepare(
+            `UPDATE leads SET status = 'refunded' WHERE id = ? AND stripe_payment_intent_id = ? AND status IN ('paid','disputed')`
+          ).bind(refundedLead.id, paymentIntent).run();
+          // Await notification enqueue so a provider retry can recover failures.
+          if (!await emailRecordedByEvent(env, 'refund-notify.html', event.id)) {
+            await enqueueEmail(env, {
+              kind: 'email',
+              to: env.NOTIFICATION_EMAIL || '',
+              template: 'refund-notify.html',
+              subject: `[Refund] ${refundedLead.name} — session refunded`,
+              data: {
+                lead: refundedLead,
+                amount: (refundCharge.amount_refunded / 100).toFixed(2),
+                siteUrl: env.SITE_URL || '',
+              },
+              metadata: { event_id: event.id },
+              lead_id: refundedLead.id,
+            });
+          }
         }
       } else {
         console.error('refund requires reconciliation: no matching payment', event.id);
