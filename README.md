@@ -53,8 +53,10 @@ Welcome to the Sofrito Studio repository.
 
 **Manual only.** GitHub Actions (`pivot-site` CI) validates code on push/PR — it never deploys. A push to `main` does NOT move production.
 
+Production deploys use upload-compare-flip: (1) upload the new Worker version without routing traffic to it; (2) compare the uploaded bundle and bindings against the live version and the QA-graded candidate — any unexplained difference stops the deploy; (3) flip traffic to the new version in one deployment step; (4) verify live homepage, health endpoint, and counters; (5) rollback is flipping back to the prior version. `npm run deploy` is not used for production releases.
+
 - To check the site locally: `npm run dev` in `pivot-site/`.
-- To deploy: `npm run deploy` in `pivot-site/` (runs `wrangler deploy --config wrangler.toml`).
-- A dry run first: `npx wrangler deploy --dry-run` from `pivot-site/`.
+- To release: follow `ops/sops/deploy.md` (upload-compare-flip).
+- Local pre-check before any upload: `npx wrangler deploy --dry-run` from `pivot-site/`.
 
 See ops/now.md for the current live worker version and deployment notes.

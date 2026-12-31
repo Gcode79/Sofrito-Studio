@@ -9,4 +9,4 @@ For standalone quiz capture, run the checks and follow the release and recovery 
 ## Verification gates
 
 - The pre-commit hook (`.githooks/pre-commit`) runs `scripts/verify_all.py`, which scans the real tree (`pivot-site/src`, `pivot-site/public`, `scripts`). Activate it on a fresh clone: `git config core.hooksPath .githooks`.
-- CI (`.github/workflows/ci.yml`) validates only — it never deploys. Production moves when the founder runs `npm run deploy` in `pivot-site/`.
+- CI (`.github/workflows/ci.yml`) validates only — it never deploys. Production moves only through the upload-compare-flip procedure in `ops/sops/deploy.md`; `npm run deploy` is not used for production releases.

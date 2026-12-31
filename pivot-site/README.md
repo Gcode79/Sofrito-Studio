@@ -18,7 +18,7 @@ automation stack. Recipe blog → brand studio.
 | Payments    | Stripe (services + projects) |
 | Newsletter  | Buttondown                                 |
 | AI          | OpenRouter (content, copy)                 |
-| CI/CD       | GitHub Actions `ci.yml` — validation only. **Deploys are manual** (`npm run deploy`); a push to main never moves production. |
+| CI/CD       | GitHub Actions `ci.yml` — validation only. **Releases are manual**, via upload-compare-flip (`ops/sops/deploy.md`); a push to main never moves production. |
 
 ## One-time Cloudflare setup (the only manual work)
 
@@ -48,7 +48,7 @@ npx wrangler secret put CALENDLY_WEBHOOK_SIGNING_KEY
 npx wrangler secret put BUTTONDOWN_API_KEY
 
 # 4. Deploy + go live
-npx wrangler deploy                     # deploys to workers.dev subdomain first
+npx wrangler deploy                     # FIRST-TIME SETUP ONLY (workers.dev). Production releases: ops/sops/deploy.md
 # in wrangler.toml set pattern = "sofritostudio.com" and point DNS (CNAME)
 # when the pivot is ready to cut over from the retail site.
 ```

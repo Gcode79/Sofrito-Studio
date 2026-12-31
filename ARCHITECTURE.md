@@ -20,7 +20,7 @@ Sofrito Studio is a static-first, Cloudflare edge platform that provides brand f
 | Bookings    | Calendly                                    | Session bookings via signed webhook (`/api/calendly-webhook`). |
 | Newsletter  | Buttondown                                  | Newsletter distribution and subscriber management. |
 | AI          | OpenRouter (content, copy)                  | AI-powered content generation and copywriting via OpenRouter. |
-| CI/CD       | GitHub Actions `ci.yml` (validation only)   | CI checks syntax, lint, and regression tests on push/PR. **It never deploys** — deploys are manual (`npm run deploy` in `pivot-site/`). |
+| CI/CD       | GitHub Actions `ci.yml` (validation only)   | CI checks syntax, lint, schema freshness, and regression tests on push/PR. **It never deploys** — production releases are manual, via upload-compare-flip (`ops/sops/deploy.md`). |
 
 ## One-time Cloudflare Setup
 
@@ -53,10 +53,7 @@ The following manual steps are required to set up the Cloudflare resources:
    npx wrangler secret put BUTTONDOWN_API_KEY
    ```
 
-4. **Deploy**
-   ```bash
-   npm run deploy   # from pivot-site/ — the only path to production
-   ```
+4. **Deploy** — production releases use upload-compare-flip; see `ops/sops/deploy.md`. `npm run deploy` is not used for production releases.
 
 ## Local Development
 
@@ -87,4 +84,4 @@ tests/             Unit regression tests (`npm run test:unit`)
 
 ## Deployment
 
-**Manual only.** The platform is deployed via Wrangler (`npm run deploy` in `pivot-site/`). CI validates code but never deploys. See the project's README.md for quick start instructions and ops/now.md for the current live worker version and deployment notes.
+**Manual only.** Production deploys use upload-compare-flip: (1) upload the new Worker version without routing traffic to it; (2) compare the uploaded bundle and bindings against the live version and the QA-graded candidate — any unexplained difference stops the deploy; (3) flip traffic to the new version in one deployment step; (4) verify live homepage, health endpoint, and counters; (5) rollback is flipping back to the prior version. `npm run deploy` is not used for production releases. CI validates code but never deploys. See the project's README.md for quick start instructions and ops/now.md for the current live worker version and deployment notes.
