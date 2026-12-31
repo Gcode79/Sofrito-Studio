@@ -8,7 +8,7 @@
 <script src="/js/instrument.js"></script>
 <style>
   :root{
-    --green:#2E5B34; --green-deep:#1E3D23; --achiote:#E4572E; --cream:#FBF3E4; --paper:#FFFDF7;
+    --green:#2E5B34; --green-deep:#1E3D23; --achiote:#E4572E; --ember:#C2410C; --cream:#FBF3E4; --paper:#FFFDF7;
     --ink:#23201B; --muted:#6E675C; --line:#E7DCC6;
   }
   *{margin:0;padding:0;box-sizing:border-box}
@@ -17,7 +17,7 @@
   .wrap{max-width:1180px;margin:0 auto;padding:20px 18px 48px}
   header.site{display:flex;justify-content:space-between;align-items:center;padding:6px 0 18px}
   .brand{font-weight:bold;letter-spacing:.14em;font-size:13px;color:var(--green-deep);text-transform:uppercase}
-  .brand span{color:var(--achiote)}
+  .brand span{color:var(--ember)}
   .home-link{font-size:13px;letter-spacing:.06em}
   main.stage{display:block}
   .brand-panel{display:none}
@@ -25,7 +25,7 @@
   .progress{display:flex;gap:6px;margin-bottom:22px}
   .progress i{flex:1;height:6px;border-radius:3px;background:#EFE6D2}
   .progress i.on{background:#7BC47F}
-  .kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--achiote);font-weight:bold;margin-bottom:10px}
+  .kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ember);font-weight:bold;margin-bottom:10px}
   h1{font-size:30px;line-height:1.15;color:var(--green-deep);margin-bottom:12px}
   h2.q{font-size:24px;line-height:1.25;color:var(--green-deep);margin-bottom:18px}
   p.lede{font-size:16.5px;line-height:1.55;color:var(--muted);margin-bottom:20px}
@@ -34,10 +34,10 @@
   button.answer:active{border-color:var(--green);background:#F2F7EC}
   .insight{display:none;margin-top:16px;background:#F2F7EC;border-left:4px solid var(--green);border-radius:0 12px 12px 0;padding:14px 16px;font-size:15.5px;line-height:1.55}
   .insight b{color:var(--green-deep)}
-  .next{display:none;margin-top:18px;width:100%;font-family:inherit;font-size:17px;font-weight:bold;padding:15px;border:none;border-radius:12px;background:var(--achiote);color:#fff;cursor:pointer}
-  .start-btn{width:100%;font-family:inherit;font-size:17px;font-weight:bold;padding:15px;border:none;border-radius:12px;background:var(--achiote);color:#fff;cursor:pointer}
+  .next{display:none;margin-top:18px;width:100%;font-family:inherit;font-size:17px;font-weight:bold;padding:15px;border:none;border-radius:12px;background:var(--ember);color:#fff;cursor:pointer}
+  .start-btn{width:100%;font-family:inherit;font-size:17px;font-weight:bold;padding:15px;border:none;border-radius:12px;background:var(--ember);color:#fff;cursor:pointer}
   .fineprint{font-size:13px;color:var(--muted);margin-top:14px;line-height:1.5}
-  .score{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--achiote);font-weight:bold;margin-bottom:8px}
+  .score{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--ember);font-weight:bold;margin-bottom:8px}
   .verdict{font-size:27px;line-height:1.2;color:var(--green-deep);margin-bottom:12px}
   label.fl{display:block;font-size:14px;font-weight:bold;margin:14px 0 6px;color:var(--green-deep)}
   input.fi{width:100%;font-family:inherit;font-size:16px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
@@ -49,6 +49,7 @@
     main.stage{display:grid;grid-template-columns:1fr 1.15fr;gap:44px;align-items:stretch;padding-top:22px}
     .brand-panel{display:flex;flex-direction:column;justify-content:center;padding:10px 6px}
     .brand-panel .big{font-size:44px;line-height:1.12;color:var(--green-deep);margin-bottom:16px}
+    /* 44px headline word = large text (3:1 minimum); --achiote 3.34:1 on cream passes, kept for brand */
     .brand-panel .big em{color:var(--achiote);font-style:normal}
     .brand-panel p{font-size:17px;line-height:1.6;color:var(--muted);max-width:44ch}
     .card{padding:36px 34px 38px}
