@@ -18,7 +18,7 @@ automation stack. Recipe blog → brand studio.
 | Payments    | Stripe (services + projects) |
 | Newsletter  | Buttondown                                 |
 | AI          | OpenRouter (content, copy)                 |
-| CI/CD       | GitHub Actions `deploy.yml`, main = prod   |
+| CI/CD       | GitHub Actions `ci.yml` — validation only. **Deploys are manual** (`npm run deploy`); a push to main never moves production. |
 
 ## One-time Cloudflare setup (the only manual work)
 
@@ -62,28 +62,27 @@ npx wrangler dev --local
 ## Layout
 
 ```
-public/            static HTML (Tailwind CDN, hosted by Worker [assets])
-src/worker.js      edge logic: /api/* + queue consumers
-src/emails/        Resend HTML templates (seeded to KV)
-schema.sql         canonical D1 schema (idempotent)
+public/            static HTML (Tailwind built to public/css/app.css via `npm run build:css`)
+src/worker.js      edge logic: /api/* + queue consumers + hourly cron
+src/lib/           domain modules: billing, booking, automations, email, affiliates, http, outbox, pure
+src/emails/        email HTML templates imported as text by the Worker
+schema.sql         GENERATED snapshot of migrations/ (scripts/gen-schema-snapshot.mjs) — migrations/ is the source of truth
 migrations/        numbered D1 migrations
-scripts/           seed-kv.sh, content generators
-automations/make/  Make.com blueprint JSONs + README
-content/queue/     AI-generated posts awaiting deploy
+scripts/           seed-kv.sh, test harnesses, content generators
+tests/             unit regression tests (npm run test:unit)
+automations/make/  Make.com blueprint JSONs + README (legacy reference)
 ```
 
 ## Live system behavior
 
-- Lead form → `/api/contact` → D1 → queues → Resend confirm + owner alert
-  + Make.com scenario S1 (Slack/CRM/Sheets) + drip start.
-- Drip: Day 2 / 5 / 9 via Make.com scenarios S2–S4.
-- Any Stripe payment (invoice.paid / checkout.session.completed / charge.refunded) → `revenue` log (idempotent) → S6.
-- Weekly digest (S8) + monthly revenue report (S9) emailed to owner.
-- Sunday 6am content pipeline (S10) drafts next week's posts.
-- Case studies auto-draft when a project is marked complete (S11).
+- Lead form → `/api/contact` / `/api/lead` → D1 → queues → Resend confirm + owner alert
+  + `WEBHOOK_QUEUE` → Zapier catch hook (`WEBHOOK_URL`, Sheets/CRM) + drip start.
+- Drip: Day 2 / 5 / 9 driven by the Worker's hourly cron lead automations.
+- Any Stripe payment (invoice.paid / checkout.session.completed / charge.refunded / disputes) → `revenue` log (idempotent) → owner alert.
+- Weekly digest emailed to owner (cron, Monday 17:00 UTC).
+- Calendly bookings drive session reminders and follow-ups (hourly cron).
 
-See `automations/make/README.md` for the scenario catalog.
-See `automations/make/README.md` for the scenario catalog.
+See `automations/make/README.md` for the legacy scenario catalog.
 ## Reliability changes: local validation and rollout
 
 Use Node 22.13+ (CI uses Node 22), then `npm ci`. Run `npm run check`,
