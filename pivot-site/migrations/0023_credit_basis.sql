@@ -1,0 +1,23 @@
+-- 0023: credit basis for the session credit (fix phase, GPT finding b).
+--
+-- paid_amount_cents (0016) records what a lead VERIFIABLY paid, but it
+-- never moved when money moved back out: a partial refund left it whole
+-- (the credit over-credited), a full refund or a lost dispute left it
+-- set (a stale credit the milestone handler would still apply), and an
+-- open dispute left it fully creditable while Stripe held the funds.
+--
+-- The refund and dispute handlers now maintain the basis on the lead:
+--   refunded_amount_cents — cumulative amount returned against the
+--     lead's CURRENT payment (refunds, plus the amount of any dispute
+--     closed lost). Maintained by SET from the charge's cumulative
+--     amount_refunded, so webhook redeliveries converge instead of
+--     double-subtracting.
+--   dispute_open — 1 while a dispute is open against the current
+--     payment. While set, resolveSessionCreditCents suspends the
+--     credit (ambiguous) until the dispute closes: won restores it,
+--     lost folds the amount into refunded_amount_cents.
+-- A new payment (updateLeadPaidState) resets both for the new basis.
+-- The resolver credits paid_amount_cents - refunded_amount_cents —
+-- only money actually retained.
+ALTER TABLE leads ADD COLUMN refunded_amount_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE leads ADD COLUMN dispute_open INTEGER NOT NULL DEFAULT 0;
