@@ -4,15 +4,22 @@ Sofrito Studio — pre-commit / pre-deploy verification harness.
 
 Runs every check the project has before anything is committed or deployed:
 
-  CODE      node --check on all JS        | python -m py_compile on all .py
-            PowerShell parse on all .ps1  | JSON validity on all .json
-  MARKUP    HTML well-formedness (deploy + root) for every page
+  CODE      node --check on all JS (pivot-site/src, public/js, scripts) |
+            python -m py_compile on all .py | PowerShell parse on .ps1 |
+            JSON validity on all .json
+  MARKUP    HTML well-formedness for every pivot-site/public page
   ASSETS    every internal href/src/srcset/style-bg resolves to a real file
   WORKFLOW  all .github/workflows referenced scripts exist, YAML parses
-  WORKER    every JS import in cloudflare/src resolves locally
+  WORKER    every relative JS import in pivot-site/src resolves locally
+            (runtime loading is covered by CI's npm run test:runtime)
   AUTOMATION no unbounded loop/spike patterns in automation scripts
   SEO       canonical present per page, noindex flags, sitemap URLs resolve (warnings)
   FORMS     form fields carry autocomplete attributes (warnings)
+
+  Repointed 2026-12-31: this harness previously scanned deploy/, cloudflare/,
+  mailer/, buttondown/, marketing/ -- directories deleted in the pivot. It ran
+  green while validating zero real files. It now scans the live tree:
+  pivot-site/src, pivot-site/public, scripts/, and repo JSON.
 
 Exit 0 = all green (safe to commit/deploy). Exit 1 = at least one failure.
 
@@ -77,7 +84,9 @@ def ps_ext(path):
 # 1) JavaScript syntax
 # ------------------------------------------------------------------
 def check_js():
-    files = list((ROOT / "deploy" / "js").glob("*.js")) + list((ROOT / "cloudflare" / "src").glob("*.js"))
+    files = []
+    for pattern in ("src/**/*.js", "public/js/*.js", "scripts/*.js", "scripts/*.mjs"):
+        files += [p for p in (ROOT / "pivot-site").glob(pattern) if "node_modules" not in p.parts]
     bad = 0
     for f in sorted(set(files)):
         r = run(["node", "--check", str(f)])
@@ -112,7 +121,7 @@ def check_py():
 # 3) PowerShell parse
 # ------------------------------------------------------------------
 def check_ps():
-    files = list((ROOT / "scripts").glob("*.ps1")) + list((ROOT / "cloudflare").glob("*.ps1"))
+    files = list((ROOT / "scripts").glob("*.ps1"))
     bad = 0
     for f in files:
         try:
@@ -136,9 +145,10 @@ def check_ps():
 # 4) JSON validity
 # ------------------------------------------------------------------
 def check_json():
-    roots = [ROOT / "data", ROOT / "marketing" / "content"]
-    files = [p for r in roots for p in (r.glob("*.json") if r.exists() else [])]
-    files += list((ROOT / "deploy" / "data").glob("*.json"))
+    files = [
+        p for p in ROOT.rglob("*.json")
+        if not any(part in (".git", "node_modules") for part in p.parts)
+    ]
     bad = 0
     for f in set(files):
         try:
@@ -166,6 +176,11 @@ class HtmlCheck(html.parser.HTMLParser):
         if tag not in VOID:
             self.stack.append(tag)
 
+    def handle_startendtag(self, tag, attrs):
+        # Self-closing form (<img ... />) is balanced by definition — never
+        # pairs with a separate end tag.
+        pass
+
     def handle_endtag(self, tag):
         if self.stack and self.stack[-1] == tag:
             self.stack.pop()
@@ -178,11 +193,7 @@ class HtmlCheck(html.parser.HTMLParser):
 
 
 def check_html():
-    html_files = []
-    for base in (ROOT / "deploy", ROOT):
-        if base == ROOT:
-            continue  # avoid double-scanning the source mirror
-        html_files += [p for p in base.rglob("*.html")]
+    html_files = list((ROOT / "pivot-site" / "public").rglob("*.html"))
     bad = 0
     for f in html_files:
         if any(part.startswith(".") for part in f.relative_to(ROOT).parts):
@@ -200,11 +211,30 @@ def check_html():
 # ------------------------------------------------------------------
 # 6) Internal asset/link resolution (deploy tree)
 # ------------------------------------------------------------------
+def worker_routes():
+    """Root-absolute paths the Worker serves 200 via PRETTY_URLS (pretty URLs
+    are handled in-worker; an extensionless href is not a broken link)."""
+    worker_js = ROOT / "pivot-site" / "src" / "worker.js"
+    try:
+        text = worker_js.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return set()
+    start = text.find("const PRETTY_URLS = {")
+    if start == -1:
+        return set()
+    end = text.find("};", start)
+    routes = set()
+    for m in re.finditer(r"'([^']+)':\s*'[^']+'", text[start:end]):
+        routes.add(m.group(1))
+    return routes
+
+
 def check_assets():
     if QUICK:
         ok("ASSETS (quick skip)")
         return
-    deploy = ROOT / "deploy"
+    deploy = ROOT / "pivot-site" / "public"
+    routes = worker_routes()
     missing = set()
     scanned = 0
     href_re = re.compile(r'(?:href|src)="([^"]+)"')
@@ -226,7 +256,7 @@ def check_assets():
             # Root-absolute (/x) resolves against the deploy root; relative against the page dir
             base = deploy if ref_path.startswith("/") else page_dir
             target = (base / ref_path.lstrip("/")).resolve()
-            if not target.exists():
+            if not target.exists() and ref_path not in routes:
                 missing.add((f.relative_to(ROOT), ref))
     if missing:
         for page, ref in sorted(missing)[:25]:
@@ -270,10 +300,10 @@ def check_workflows():
 # 8) Worker imports resolve locally
 # ------------------------------------------------------------------
 def check_worker_imports():
-    src_dir = ROOT / "cloudflare" / "src"
+    src_dir = ROOT / "pivot-site" / "src"
     bad = 0
-    for f in src_dir.glob("*.js"):
-        for m in re.finditer(r'from\s+"(\.\.?/[^"]+)"', f.read_text(encoding="utf-8")):
+    for f in src_dir.rglob("*.js"):
+        for m in re.finditer(r'from\s+["\'](\.{1,2}/[^"\']+)["\']', f.read_text(encoding="utf-8")):
             resolved = (f.parent / m.group(1)).resolve()
             if not resolved.exists():
                 bad += 1
@@ -283,27 +313,16 @@ def check_worker_imports():
 
 
 # ------------------------------------------------------------------
-# 8b) Worker modules actually load at runtime (catches ReferenceError /
-#     template-literal bugs that syntax checks can't see)
-# ------------------------------------------------------------------
-def check_worker_loads():
-    src_dir = ROOT / "cloudflare" / "src"
-    bad = 0
-    for f in src_dir.glob("*.js"):
-        url = "file:///" + str(f).replace(os.sep, "/")
-        r = run(["node", "--input-type=module", "-e", f"await import('{url}')"])
-        if r.returncode != 0:
-            bad += 1
-            fail("WORKER-LOAD", f"{f.name}: {r.stderr.strip()[:200]}")
-    if not bad:
-        ok("WORKER-LOAD")
+# NOTE: runtime module loading (ReferenceError/template bugs) is exercised by
+# pivot-site's `npm run test:runtime` in CI -- plain Node here cannot import
+# the Worker's *.html template imports without the Wrangler-style loader.
 
 
 # ------------------------------------------------------------------
 # 9) Automation spike patterns
 # ------------------------------------------------------------------
 def check_spikes():
-    dirs = ["mailer", "buttondown", "marketing", "marketing/scripts", "scripts", "cloudflare"]
+    dirs = ["scripts", "pivot-site/src", "pivot-site/scripts"]
     risky = []
     for d in dirs:
         base = ROOT / d
@@ -335,7 +354,7 @@ def check_spikes():
 #     Warning-level: surfaces drift without gating deploys.
 # ------------------------------------------------------------------
 def check_seo_indexing():
-    deploy = ROOT / "deploy"
+    deploy = ROOT / "pivot-site" / "public"
     issues = 0
     for f in sorted(deploy.rglob("*.html")):
         text = f.read_text(encoding="utf-8", errors="ignore")
@@ -373,7 +392,7 @@ def check_seo_indexing():
 #     Warning-level.
 # ------------------------------------------------------------------
 def check_forms_autocomplete():
-    deploy = ROOT / "deploy"
+    deploy = ROOT / "pivot-site" / "public"
     skip_types = ("hidden", "button", "submit", "image", "reset")
     missing = []
     for f in sorted(deploy.rglob("*.html")):
@@ -405,7 +424,6 @@ def main():
     check_assets()
     check_workflows()
     check_worker_imports()
-    check_worker_loads()
     check_spikes()
     check_seo_indexing()
     check_forms_autocomplete()

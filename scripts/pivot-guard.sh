@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Pivot Guard — verifies no old recipe-model artifacts conflict with the new pivot model.
 # Hard rule: must pass before any commit. No exceptions.
+#
+# NOTE (2026-12-31): checks 3-8 below hit the LIVE production site
+# (sofritostudio.com) with real requests. This script is NOT wired into CI or
+# any hook — it is a manual operator tool. Do not run it casually: it fails
+# when offline and adds load to production. CI runs pivot-site's own test
+# suite instead (`.github/workflows/ci.yml`).
 set -euo pipefail
 
 echo "=== PIVOT GUARD — $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
