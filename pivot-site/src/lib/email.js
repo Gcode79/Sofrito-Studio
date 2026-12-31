@@ -184,7 +184,12 @@ async function tiktokTrack(env, { event, eventId, user, page, contents, value, c
           event,
           event_id: eventId,
           event_time: Math.floor(Date.now() / 1000),
-          test_event_code: 'TEST95993',
+          // Test events were previously hardcoded (TEST95993), which makes
+          // TikTok discard EVERY server-side event from attribution — an
+          // integration-test leftover in the production path. The code is
+          // now opt-in via the TIKTOK_TEST_EVENT_CODE var: set it only while
+          // validating the integration, never in production.
+          ...(env.TIKTOK_TEST_EVENT_CODE ? { test_event_code: String(env.TIKTOK_TEST_EVENT_CODE) } : {}),
           user: norm,
           ...(Object.keys(context).length ? { context } : {}),
           properties: {

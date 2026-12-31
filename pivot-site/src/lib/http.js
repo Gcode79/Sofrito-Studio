@@ -134,6 +134,15 @@ const substitute = (html, data = {}) =>
 const uuid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 const nowEpoch = () => Math.floor(Date.now() / 1000);
+
+// Fixed-window rate-limit key: the window index is part of the KEY, so the
+// counter's expirationTtl is written once per bucket and never refreshed
+// mid-window. (The previous unbucketed keys refreshed the TTL on every hit,
+// letting a steady trickle hold the "1-minute" window open indefinitely.)
+// Pair with an expirationTtl >= 2x the window so the key outlives its bucket.
+const rateLimitKey = (name, identity, windowMs) =>
+  `${name}:${identity}:${Math.floor(Date.now() / windowMs)}`;
+
 // leads.paid_at is INTEGER epoch seconds (migration 0009). Never feed it to
 // new Date() directly — epoch seconds read as milliseconds land in Jan 1970.
 // paidAtMs() normalizes both epoch seconds and ISO strings to milliseconds.
@@ -275,6 +284,7 @@ export {
   uuid,
   nowIso,
   nowEpoch,
+  rateLimitKey,
   paidAtMs,
   daySince,
   formatSessionDate,

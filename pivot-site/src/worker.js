@@ -35,7 +35,7 @@
 
 import { isoCutoffSql } from './lib/pure.js';
 import { dispatchEmailOutbox } from './lib/outbox.js';
-import { CORS, stripCors, json, fail, authorized, readJson, verifyTurnstile, nowIso, legacyRedirectFor, badBody, sha256Hex, nowEpoch, escapeHtml, uuid, bodyTooLarge, MAX_WEBHOOK_BYTES, BUSINESS_TYPES, CHANNELS, PACKAGE_FALLBACK, scoreLead, readWebhookText } from './lib/http.js';
+import { CORS, stripCors, json, fail, authorized, readJson, verifyTurnstile, nowIso, legacyRedirectFor, badBody, sha256Hex, nowEpoch, escapeHtml, uuid, bodyTooLarge, MAX_WEBHOOK_BYTES, BUSINESS_TYPES, CHANNELS, PACKAGE_FALLBACK, scoreLead, readWebhookText, rateLimitKey } from './lib/http.js';
 import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, processWebhookMessage, sweepStaleQueuedEmails } from './lib/email.js';
 import { createStripeCheckoutSession, ensureFreshCheckoutUrl, getSessionPriceCents, getStripeCheckoutSession, handleStripeWebhook, handleInvoiceStatus, handleInvoiceReconcile, handleInvoiceTrigger } from './lib/billing.js';
 import { handleCalendlyWebhook } from './lib/booking.js';
@@ -49,7 +49,17 @@ async function handlePackages(env) {
   const packages = [];
   for (const [slug, fallback] of Object.entries(PACKAGE_FALLBACK)) {
     const raw = await env.CONFIG.get(`packages/${slug}`);
-    packages.push({ slug, ...(raw ? { ...fallback, ...JSON.parse(raw) } : fallback) });
+    // Guarded parse: one malformed KV write must not 500 /api/packages and
+    // take down client-side price hydration site-wide. Fall back to defaults.
+    let overrides = {};
+    if (raw) {
+      try {
+        overrides = JSON.parse(raw);
+      } catch (e) {
+        console.error('packages KV malformed, using fallback', slug, e.message);
+      }
+    }
+    packages.push({ slug, ...fallback, ...overrides });
   }
   return json({ ok: true, packages });
 }
@@ -67,7 +77,17 @@ async function handleSiteConfig(env) {
     booking_url: null,
   };
   const raw = await env.CONFIG.get('site/config');
-  const cfg = raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  // Guarded parse: malformed KV falls back to the defaults above instead of
+  // 500ing /api/config for every page that hydrates contact details.
+  let overrides = {};
+  if (raw) {
+    try {
+      overrides = JSON.parse(raw);
+    } catch (e) {
+      console.error('site/config KV malformed, using defaults', e.message);
+    }
+  }
+  const cfg = { ...fallback, ...overrides };
   return json({ ok: true, ...cfg });
 }
 
@@ -98,10 +118,11 @@ async function handleCheckoutStatus(request, env, ctx) {
   const xff = request.headers.get('x-forwarded-for') || '';
   const firstForwardedIp = xff.split(',')[0].trim();
   const ip = request.headers.get('cf-connecting-ip') || firstForwardedIp || 'unknown';
-  const rlKey = `rl:checkout-status:${ip}`;
+  // Fixed-window counter: bucket in the key so the TTL never refreshes mid-window.
+  const rlKey = rateLimitKey('rl:checkout-status', ip, 60000);
   const rlCount = parseInt(await env.CONFIG.get(rlKey) || '0', 10);
   if (rlCount >= 10) return json({ status: 'unknown' }, 429);
-  if (ctx) ctx.waitUntil(env.CONFIG.put(rlKey, String(rlCount + 1), { expirationTtl: 60 }));
+  if (ctx) ctx.waitUntil(env.CONFIG.put(rlKey, String(rlCount + 1), { expirationTtl: 120 }));
   const session = await getStripeCheckoutSession(env, sessionId);
   if (!session || session.missing || session.unavailable) return json({ status: 'unknown' });
   if (session.payment_status === 'paid') {
@@ -192,10 +213,10 @@ async function handleApiLead(request, env, ctx) {
   const xff = request.headers.get('x-forwarded-for') || '';
   const firstForwardedIp = xff.split(',')[0].trim();
   const ip = request.headers.get('cf-connecting-ip') || firstForwardedIp || 'unknown';
-  const ipRlKey = `rl:ip:${ip}`;
+  const ipRlKey = rateLimitKey('rl:ip', ip, 60000);
   const ipCount = parseInt(await env.CONFIG.get(ipRlKey) || '0', 10);
   if (ipCount >= 10) return fail('You just submitted. Check your inbox.', 429);
-  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 60 }));
+  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 120 }));
 
   // Idempotency: same email within 15 minutes, status new or checkout_started → return existing lead.
   // created_at is stored ISO-8601 (nowIso), so the cutoff must be ISO too —
@@ -431,10 +452,10 @@ async function handleFoundingApplication(request, env, ctx) {
   const xff = request.headers.get('x-forwarded-for') || '';
   const firstForwardedIp = xff.split(',')[0].trim();
   const ip = request.headers.get('cf-connecting-ip') || firstForwardedIp || 'unknown';
-  const ipRlKey = `rl:founding:${ip}`;
+  const ipRlKey = rateLimitKey('rl:founding', ip, 60000);
   const ipCount = parseInt(await env.CONFIG.get(ipRlKey) || '0', 10);
   if (ipCount >= 10) return fail('You just submitted. Check your inbox.', 429);
-  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 60 }));
+  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 120 }));
 
   // Deterministic id from the email → re-posts refresh the same application
   // instead of creating duplicates. The founding_ prefix keeps applications
@@ -552,10 +573,10 @@ async function handleContact(request, env, ctx) {
   // bounding amplification. Receipt-recovery behavior is unchanged: the
   // replay checks below still run for requests that pass this gate.
   const ipForRl = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
-  const ipRlKey = `rl:contact-ip:${ipForRl}`;
+  const ipRlKey = rateLimitKey('rl:contact-ip', ipForRl, 300000);
   const ipCount = parseInt(await env.CONFIG.get(ipRlKey) || '0', 10);
   if (ipCount >= 10) return fail('You just sent a message. Reply and I will get back to you soon.', 429);
-  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 300 }));
+  ctx.waitUntil(env.CONFIG.put(ipRlKey, String(ipCount + 1), { expirationTtl: 600 }));
 
   const rlKey = testLead ? `rl:quiz-test:${email}` : `rl:contact:${email}`;
   if (!standalone && !testLead) {
@@ -672,11 +693,18 @@ async function handleNewsletter(request, env, ctx) {
       const key = env.BUTTONDOWN_API_KEY;
       if (!key) return;
       try {
-        await fetch('https://api.buttondown.com/v1/subscribers', {
+        // Buttondown's HTTP status is checked: the D1 row is already written,
+        // so a rejected subscribe (bad key, duplicate, validation) must at
+        // least be loud in the logs instead of drifting silently.
+        const res = await fetch('https://api.buttondown.com/v1/subscribers', {
           method: 'POST',
           headers: { Authorization: `Token ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ email_address: email, type: 'regular', referrer_url: body.referrer_url || '' }),
         });
+        if (!res.ok) {
+          const b = await res.text().catch(() => '');
+          console.error('buttondown subscribe rejected', res.status, b.slice(0, 200));
+        }
       } catch (e) {
         console.error('buttondown subscribe failed', e);
       }
@@ -701,11 +729,35 @@ async function handleEvent(request, env, ctx) {
   } catch (e) {
     return badBody(e);
   }
-  const name = String(body.name || '').trim();
+  const name = String(body.name || '').trim().slice(0, 64);
   if (!name) return fail('event name required', 422);
+  // Input clamps: this endpoint is public and unauthenticated, so every
+  // stored field is bounded. Oversized properties collapse to a key list
+  // instead of writing up to 256KB of JSON per row (D1 storage + v_top_content pollution).
+  const session = String(body.session || '').slice(0, 64) || null;
+  const pageUrl = String(body.page_url || '').slice(0, 512) || null;
+  let propertiesJson = '{}';
+  if (body.properties && typeof body.properties === 'object') {
+    try {
+      propertiesJson = JSON.stringify(body.properties);
+    } catch {
+      propertiesJson = '{}';
+    }
+    if (propertiesJson.length > 4096) {
+      propertiesJson = JSON.stringify({ truncated: true, keys: Object.keys(body.properties).slice(0, 20) });
+    }
+  }
+  // Rate limit: 30/min per IP (fixed window). Same shape as the other public
+  // POST gates; generous enough for real consent-gated beacons.
+  const xff = request.headers.get('x-forwarded-for') || '';
+  const ip = request.headers.get('cf-connecting-ip') || xff.split(',')[0].trim() || 'unknown';
+  const rlKey = rateLimitKey('rl:events', ip, 60000);
+  const rlCount = parseInt(await env.CONFIG.get(rlKey) || '0', 10);
+  if (rlCount >= 30) return fail('event rate limit exceeded', 429);
+  ctx.waitUntil(env.CONFIG.put(rlKey, String(rlCount + 1), { expirationTtl: 120 }));
   ctx.waitUntil(
     env.DB.prepare(`INSERT INTO events (id, created_at, event_name, session, page_url, properties) VALUES (?, ?, ?, ?, ?, ?)`)
-      .bind(uuid(), nowIso(), name, body.session || null, body.page_url || null, JSON.stringify(body.properties || {}))
+      .bind(uuid(), nowIso(), name, session, pageUrl, propertiesJson)
       .run()
   );
   return json({ ok: true });
@@ -758,17 +810,24 @@ async function handleLeadUpdate(request, env, ctx, url) {
   } catch (e) {
     return badBody(e);
   }
+  // Status whitelist: a typo'd status silently drops the lead out of every
+  // automation sweep that filters on status. 'complete' is a legacy alias
+  // handled by the project-creation branch below.
+  const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'checkout_started', 'abandoned', 'paid', 'disputed', 'refunded', 'cancelled', 'won', 'complete'];
+  if (body.status && !LEAD_STATUSES.includes(String(body.status))) {
+    return fail(`invalid status: ${body.status} (allowed: ${LEAD_STATUSES.join(', ')})`, 422);
+  }
   const previousLead = await env.DB.prepare(`SELECT * FROM leads WHERE id = ?`).bind(id).first();
   if (!previousLead) return fail('lead not found', 404);
   const fields = [];
   const binds = [];
   if (body.status) {
     fields.push('status = ?');
-    binds.push(body.status);
+    binds.push(String(body.status));
   }
   if (body.notes !== undefined) {
     fields.push('notes = ?');
-    binds.push(body.notes);
+    binds.push(String(body.notes).slice(0, 4000));
   }
   if (!fields.length) return fail('nothing to update', 400);
   fields.push('updated_at = ?');
@@ -778,8 +837,17 @@ async function handleLeadUpdate(request, env, ctx, url) {
 
   const becameWon = body.status === 'won' && previousLead.status !== 'won';
   if (body.status === 'won' || body.status === 'complete') {
+    // Guarded parse: a malformed packages/<slug> KV value must not 500 the admin PATCH.
     const pkg = previousLead.package_interest
-      ? await env.CONFIG.get(`packages/${previousLead.package_interest}`).then((r) => (r ? JSON.parse(r) : null))
+      ? await env.CONFIG.get(`packages/${previousLead.package_interest}`).then((r) => {
+          if (!r) return null;
+          try {
+            return JSON.parse(r);
+          } catch (e) {
+            console.error('packages KV malformed', previousLead.package_interest, e.message);
+            return null;
+          }
+        })
       : null;
     await env.DB.prepare(
       `INSERT INTO projects (id, created_at, lead_id, name, package_name, price_cents, status)
@@ -943,10 +1011,7 @@ export default {
       }
     }
 
-    // html_handling = "none" means the platform serves exact files only, so map
-    // the extensionless root and bare directory names to their .html files here
-    // (mirrors every canonical tag + sitemap entry).
-        // ------------------------------------------------------------
+    // ------------------------------------------------------------
     // A/B split test for the landing page (entity='page')
     // ------------------------------------------------------------
     const assetUrl = new URL(request.url);
@@ -954,17 +1019,24 @@ export default {
 
     // Only apply the test to GET/HEAD on the root or the extensionless /sprint path
     if ((request.method === "GET" || request.method === "HEAD") &&
-        (pathname === "/" || pathname === "/sprint")) {
+      (pathname === "/" || pathname === "/sprint")) {
 
       // ----- 1. Read existing cookies -----
       const cookieHeader = request.headers.get('Cookie') || '';
+      // Per-cookie try/catch: a malformed value (e.g. "%") must not throw a
+      // URIError that 500s the homepage for every subsequent request that
+      // browser makes. Split on the FIRST '=' so values containing '=' survive.
       const cookies = Object.fromEntries(
         cookieHeader.split('; ')
-          .map(c => c.trim())
-          .filter(c => c)
-          .map(c => {
-            const [k, v] = c.split('=');
-            return [k, decodeURIComponent(v)];
+        .map(c => c.trim())
+        .filter(c => c)
+        .map(c => {
+            const eq = c.indexOf('=');
+            if (eq === -1) return [c, ''];
+            const k = c.slice(0, eq);
+            let v = c.slice(eq + 1);
+            try { v = decodeURIComponent(v); } catch { /* keep raw value */ }
+            return [k, v];
           })
       );
 
@@ -985,14 +1057,14 @@ export default {
             if (testId) {
               const existingAssignment = await env.DB.prepare(
                 `SELECT v.label
-                 FROM ab_assignments a
-                 JOIN ab_variants v ON v.id = a.variant_id
-                 WHERE a.test_id = ? AND a.subject_id = ?
-                 ORDER BY a.created_at DESC
-                 LIMIT 1`
+                FROM ab_assignments a
+                JOIN ab_variants v ON v.id = a.variant_id
+                WHERE a.test_id = ? AND a.subject_id = ?
+                ORDER BY a.created_at DESC
+                LIMIT 1`
               )
-                .bind(testId, visitorId)
-                .first();
+              .bind(testId, visitorId)
+              .first();
 
               if (existingAssignment) {
                 variantLabel = existingAssignment.label;
@@ -1018,8 +1090,8 @@ export default {
                   await env.DB.prepare(
                     "INSERT INTO ab_assignments (id, test_id, subject_id, variant_id, period, assignment_type) VALUES (?, ?, ?, ?, ?, 'random_roll')"
                   )
-                    .bind(crypto.randomUUID(), testId, visitorId, chosen.id, period)
-                    .run();
+                  .bind(crypto.randomUUID(), testId, visitorId, chosen.id, period)
+                  .run();
                   variantLabel = chosen.label;
                 }
               }
@@ -1049,10 +1121,10 @@ export default {
         newHeaders.append('Set-Cookie', visitorCookie);
         newHeaders.append('Set-Cookie', variantCookie);
         res = new Response(res.body, {
-          status: res.status,
-          statusText: res.statusText,
-          headers: newHeaders
-        });
+            status: res.status,
+            statusText: res.statusText,
+            headers: newHeaders
+          });
       }
 
       return res;
@@ -1062,6 +1134,9 @@ export default {
 // matches the canonical tag. The .html URLs keep serving directly — Stripe's
 // success_url/cancel_url point at /success.html and /cancelled.html with
 // query params (?session_id=), so those must never 301.
+// html_handling = "none" means the platform serves exact files only, so map
+// the extensionless root and bare directory names to their .html files here
+// (mirrors every canonical tag + sitemap entry).
 const PRETTY_URLS = {
   '/quiz': '/quiz.html',
   '/terms': '/terms.html',

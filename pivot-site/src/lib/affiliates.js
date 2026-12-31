@@ -22,7 +22,7 @@
 // partner delivered a paying customer; session->sprint conversion is the
 // business's job, not the partner's.
 
-import { json, fail, readJson, badBody, nowIso, uuid, verifyTurnstile, authorized, escapeHtml } from './http.js';
+import { json, fail, readJson, badBody, nowIso, uuid, verifyTurnstile, authorized, escapeHtml, rateLimitKey } from './http.js';
 import { enqueueEmail } from './email.js';
 
 const COMMISSION_CENTS = 10000; // $100 flat
@@ -92,10 +92,11 @@ async function handlePartnerSignup(request, env, ctx) {
   // Rate limit: 10/min per IP (same budget shape as /api/lead).
   const xff = request.headers.get('x-forwarded-for') || '';
   const ip = request.headers.get('cf-connecting-ip') || xff.split(',')[0].trim() || 'unknown';
-  const rlKey = `rl:partners:signup:${ip}`;
+  // Fixed-window counter: bucket in the key so the TTL never refreshes mid-window.
+  const rlKey = rateLimitKey('rl:partners:signup', ip, 60000);
   const count = parseInt((await env.CONFIG.get(rlKey)) || '0', 10);
   if (count >= 10) return fail('You just signed up. Check your inbox.', 429);
-  ctx.waitUntil(env.CONFIG.put(rlKey, String(count + 1), { expirationTtl: 60 }));
+  ctx.waitUntil(env.CONFIG.put(rlKey, String(count + 1), { expirationTtl: 120 }));
 
   // Re-signup with the same email hands back the existing code — never
   // mints a second affiliate row for one person.
