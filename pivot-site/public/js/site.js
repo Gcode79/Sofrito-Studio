@@ -230,7 +230,7 @@
     ingHead: { es: 'Hecho para el calor de la cocina' },
     ingSub: { es: 'Las marcas que amamos trabajan mejor cuando hay comida fresca en la línea. Si uno de estos eres tú, hablamos tu idioma.' },
     servHead: { es: 'Elige la oferta que pega con tu fogón' },
-    servSub: { es: 'Dos formas de trabajar: una Sesión de 90 minutos para una lectura honesta, o el Sprint de marca y web en 48 horas. Precios fijos — sin sorpresas.' },
+    servSub: { es: 'Dos formas de trabajar: una Sesión de 90 minutos para una lectura honesta, o el Sprint de marca y web, listo en dos días laborables desde la aprobación escrita de la dirección. Precios fijos — sin sorpresas.' },
     guideHead: { es: 'La Guía Digital: marca en tres semanas' },
     guideSub: { es: 'Una guía gratuita y directa para negocios de comida. Sin fórmulas que pidan título — el método que usamos con clientes, primero el sabor.' },
     aiHead: { es: 'Una socia de marca por mensualidad' },

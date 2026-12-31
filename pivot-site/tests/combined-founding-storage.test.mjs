@@ -157,7 +157,7 @@ test('c. owner notify job data.app carries message and fit_reason distinctly; ac
   assert.deepEqual(Object.keys(ack.data), ['name']);
 });
 
-test('d. duplicate submission updates the same row: second message replaces the notes segment, still one row', async () => {
+test('d. duplicate submission updates the same row: second message appended as a reapplication, prior notes kept, still one row', async () => {
   const h = makeHarness();
   const first = await submit(h);
   assert.equal(first.status, 201);
@@ -172,7 +172,9 @@ test('d. duplicate submission updates the same row: second message replaces the 
   assert.equal(row.message, 'FIT-UNIQUE-123');
   assert.ok(row.notes.includes('Showcase: https://instagram.com/fixture'));
   assert.ok(row.notes.includes('Anything else: MSG-SECOND-789'));
-  assert.ok(!row.notes.includes('MSG-UNIQUE-456'));
+  // v239 production behaviour: prior notes are preserved, never overwritten.
+  assert.ok(row.notes.includes('MSG-UNIQUE-456'));
+  assert.ok(row.notes.includes('--- Reapplication'));
 });
 
 test('e. empty message: notes format is byte-identical to the pre-fix baseline (no Anything-else segment)', async () => {
@@ -203,7 +205,7 @@ test('f. triple submission: still one row, exactly one Anything-else segment, sh
   assert.equal(rows[0].message, 'FIT-UNIQUE-123');
 });
 
-test('g. duplicate update with changed showcase + message: notes carry the new values, nothing lost or duplicated', async () => {
+test('g. duplicate update with changed showcase + message: new values appended, prior notes preserved', async () => {
   const h = makeHarness();
   await submit(h);
   const second = await submit(h, {
@@ -216,8 +218,9 @@ test('g. duplicate update with changed showcase + message: notes carry the new v
   const notes = rows[0].notes;
   assert.ok(notes.includes('Showcase: https://instagram.com/fixture-two'));
   assert.ok(notes.includes('Anything else: MSG-SECOND-789'));
-  assert.ok(!notes.includes('MSG-UNIQUE-456'));
-  assert.ok(!notes.includes('instagram.com/fixture\n') && !notes.endsWith('instagram.com/fixture'));
-  assert.equal(notes.split('Anything else:').length - 1, 1);
-  assert.equal(notes.split('Showcase:').length - 1, 1);
+  // v239: prior notes kept, new values appended under a reapplication header.
+  assert.ok(notes.includes('MSG-UNIQUE-456'));
+  assert.ok(notes.includes('--- Reapplication'));
+  assert.equal(notes.split('Anything else:').length - 1, 2);
+  assert.equal(notes.split('Showcase:').length - 1, 2);
 });

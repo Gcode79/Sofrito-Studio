@@ -157,7 +157,7 @@ test('c. owner notify job data.app carries message and fit_reason distinctly; ac
   assert.deepEqual(Object.keys(ack.data), ['name']);
 });
 
-test('d. duplicate submission updates the same row: second message replaces the notes segment, still one row', async () => {
+test('d. duplicate submission updates the same row: second message appended as a reapplication, prior notes kept, still one row', async () => {
   const h = makeHarness();
   const first = await submit(h);
   assert.equal(first.status, 201);
@@ -172,7 +172,9 @@ test('d. duplicate submission updates the same row: second message replaces the 
   assert.equal(row.message, 'FIT-UNIQUE-123');
   assert.ok(row.notes.includes('Showcase: https://instagram.com/fixture'));
   assert.ok(row.notes.includes('Anything else: MSG-SECOND-789'));
-  assert.ok(!row.notes.includes('MSG-UNIQUE-456'));
+  // v239 production behaviour: prior notes are preserved, never overwritten.
+  assert.ok(row.notes.includes('MSG-UNIQUE-456'));
+  assert.ok(row.notes.includes('--- Reapplication'));
 });
 
 test('e. empty message: notes format is byte-identical to the pre-fix baseline (no Anything-else segment)', async () => {
