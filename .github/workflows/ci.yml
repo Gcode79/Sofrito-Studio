@@ -44,3 +44,6 @@ jobs:
 
       - name: Runtime, migration, and scheduler regression tests
         run: npm run test:runtime
+
+      - name: Unit regression tests (tests/)
+        run: npm run test:unit

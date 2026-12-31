@@ -13,12 +13,14 @@
     "generate:social": "node scripts/generate-social-batch.js",
     "generate:newsletter": "node scripts/generate-newsletter.js",
     "generate:case-study": "node scripts/generate-case-study.js",
-    "check": "npm run lint && node --check src/worker.js && node --check src/lib/pure.js && node --check src/lib/http.js && node --check src/lib/email.js && node --check src/lib/billing.js && node --check src/lib/booking.js && node --check src/lib/automations.js && node --check scripts/ai-lib.js && node --check scripts/generate-blog-post.js && node --check scripts/generate-social-batch.js && node --check scripts/generate-newsletter.js && node --check scripts/generate-case-study.js && node --check scripts/smoke-test-apis.js && node --check public/js/site.js && node --check scripts/test-queue.js && node --check scripts/test-payments.js && node --check scripts/html-loader.mjs && node --check src/lib/outbox.js && node --check scripts/test-runtime.js",
+    "check": "npm run lint && node --check src/worker.js && node --check src/lib/pure.js && node --check src/lib/http.js && node --check src/lib/email.js && node --check src/lib/billing.js && node --check src/lib/booking.js && node --check src/lib/automations.js && node --check src/lib/affiliates.js && node --check src/lib/outbox.js && node --check scripts/ai-lib.js && node --check scripts/generate-blog-post.js && node --check scripts/generate-social-batch.js && node --check scripts/generate-newsletter.js && node --check scripts/generate-case-study.js && node --check scripts/smoke-test-apis.js && node --check scripts/gen-schema-snapshot.mjs && node --check scripts/verify-founding-status.mjs && node --check scripts/verify-phone-contract.mjs && node --check scripts/test-queue.js && node --check scripts/test-payments.js && node --check scripts/test-runtime.js && node --check scripts/html-loader.mjs && node --check public/js/site.js && node --check public/js/feeling.js && node --check public/js/instrument.js && node --check public/js/theme.js",
     "smoke:api": "node scripts/smoke-test-apis.js",
     "test:queue": "node scripts/test-queue.js",
     "test:payments": "node scripts/test-payments.js",
     "lint": "eslint src scripts",
-    "test:runtime": "node --test scripts/test-runtime.js"
+    "test:runtime": "node --test scripts/test-runtime.js",
+    "test:unit": "node --import ./tests/html-loader.mjs --test tests/combined-founding-storage.test.mjs tests/combined-notify-render.test.mjs tests/founding-emails.test.mjs tests/founding-message.test.mjs tests/partner-signup-notify.test.mjs tests/http-hardening.test.mjs tests/sitemap-routing.test.mjs",
+    "test:all": "npm run test:queue && npm run test:payments && npm run test:runtime && npm run test:unit"
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.20",
@@ -28,6 +30,6 @@
     "wrangler": "^4.129.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   }
 }
