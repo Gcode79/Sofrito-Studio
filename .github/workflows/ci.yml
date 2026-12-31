@@ -30,6 +30,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Assert Node >= 22.5 (engines minimum; schema tooling uses node:sqlite)
+        run: |
+          node -e "const [a,b]=process.versions.node.split('.').map(Number); if (a<22 || (a===22 && b<5)) { console.error('Node '+process.versions.node+' < 22.5'); process.exit(1); } console.log('node', process.versions.node, 'ok')"
+
+      - name: Schema snapshot is fresh (regenerate and diff)
+        run: |
+          node scripts/gen-schema-snapshot.mjs
+          git diff --exit-code -- schema.sql || (echo 'schema.sql is stale: run node scripts/gen-schema-snapshot.mjs and commit' && exit 1)
+
       - name: Syntax check
         run: npm run check
 

@@ -2,7 +2,7 @@
 -- Sofrito Studio — D1 schema snapshot (GENERATED FILE — do not edit)
 --
 -- Source of truth: migrations/ applied in order. This file mirrors
--- the final state after 19 migrations (0001_initial.sql … 0019_invoice_protocol_version.sql).
+-- the final state after 27 migrations (0001_initial.sql … 0028_unresolved_disputes.sql).
 -- Regenerate after any migration change:
 --   node scripts/gen-schema-snapshot.mjs
 -- ============================================================
@@ -26,7 +26,7 @@ CREATE TABLE leads (
   notes          TEXT,
   source         TEXT DEFAULT 'organic',
   updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-, stage TEXT, timeline TEXT, city TEXT, decision TEXT, variant            TEXT, outreach_status    TEXT DEFAULT 'not_started', first_contacted_at TEXT, last_contacted_at  TEXT, last_replied_at    TEXT, opens_count        INTEGER NOT NULL DEFAULT 0, replies_count      INTEGER NOT NULL DEFAULT 0, meetings_booked    INTEGER NOT NULL DEFAULT 0, last_activity_at   TEXT, unsubscribed_at    TEXT, lead_source_detail TEXT, hosting_addon INTEGER NOT NULL DEFAULT 0, stripe_session_id TEXT, checkout_started_at INTEGER, paid_at INTEGER, nudge_sent_at INTEGER, checkout_url TEXT, submit_key TEXT, paid_amount_cents INTEGER, ref_code TEXT, stripe_payment_intent_id TEXT);
+, stage TEXT, timeline TEXT, city TEXT, decision TEXT, variant            TEXT, outreach_status    TEXT DEFAULT 'not_started', first_contacted_at TEXT, last_contacted_at  TEXT, last_replied_at    TEXT, opens_count        INTEGER NOT NULL DEFAULT 0, replies_count      INTEGER NOT NULL DEFAULT 0, meetings_booked    INTEGER NOT NULL DEFAULT 0, last_activity_at   TEXT, unsubscribed_at    TEXT, lead_source_detail TEXT, hosting_addon INTEGER NOT NULL DEFAULT 0, stripe_session_id TEXT, checkout_started_at INTEGER, paid_at INTEGER, nudge_sent_at INTEGER, checkout_url TEXT, submit_key TEXT, paid_amount_cents INTEGER, ref_code TEXT, stripe_payment_intent_id TEXT, refunded_amount_cents INTEGER NOT NULL DEFAULT 0, dispute_open INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE projects (
   id             TEXT PRIMARY KEY,
@@ -276,6 +276,42 @@ CREATE TABLE stripe_payments (
   paid_at INTEGER NOT NULL
 );
 
+CREATE TABLE rate_limit_counters (
+  key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);
+
+CREATE TABLE dispute_closures (
+  payment_intent_id TEXT NOT NULL,
+  dispute_id TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  PRIMARY KEY (payment_intent_id, dispute_id)
+);
+
+CREATE TABLE dispute_reconciliation (
+  event_id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  dispute_id TEXT NOT NULL,
+  payment_intent_id TEXT NOT NULL DEFAULT '',
+  charge_id TEXT NOT NULL DEFAULT '',
+  amount_cents INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'usd',
+  outcome TEXT NOT NULL,
+  candidate_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE payment_disputes (
+  payment_intent_id TEXT NOT NULL,
+  dispute_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (payment_intent_id, dispute_id)
+);
+
 -- ---- views --------------------------------------------------
 
 CREATE VIEW v_top_content AS
@@ -295,18 +331,6 @@ SELECT
      WHERE occurred_at >= date('now','start of month')) AS revenue_mtd_dollars,
   (SELECT COALESCE(SUM(amount_cents),0)/100.0 FROM revenue
      WHERE occurred_at >= date('now','-30 days')) AS revenue_30d_dollars;
-
-CREATE VIEW v_monthly_revenue AS
-SELECT
-  strftime('%Y-%m', occurred_at) AS month,
-  source,
-  COUNT(*) AS transaction_count,
-  SUM(amount_cents)/100.0 AS dollars,
-  COALESCE(SUM(CASE WHEN metadata IS NOT NULL THEN 1 ELSE 0 END),0) AS with_meta
-FROM revenue
-WHERE paid = 1
-GROUP BY month, source
-ORDER BY month DESC;
 
 CREATE VIEW v_ab_results AS
 SELECT
@@ -366,6 +390,19 @@ SELECT
 FROM invoices i
 JOIN projects p ON i.project_id = p.id
 ORDER BY i.created_at DESC;
+
+CREATE VIEW v_monthly_revenue AS
+SELECT
+  strftime('%Y-%m', occurred_at) AS month,
+  source,
+  COUNT(*) AS transaction_count,
+  SUM(amount_cents)/100.0 AS dollars,
+  COALESCE(SUM(CASE WHEN metadata IS NOT NULL THEN 1 ELSE 0 END),0) AS with_meta,
+  COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents ELSE 0 END),0)/100.0 AS gross_dollars,
+  COALESCE(SUM(CASE WHEN amount_cents < 0 THEN amount_cents ELSE 0 END),0)/100.0 AS contra_dollars
+FROM revenue
+GROUP BY month, source
+ORDER BY month DESC;
 
 -- ---- indexs --------------------------------------------------
 
@@ -472,3 +509,50 @@ CREATE INDEX idx_leads_ref_code ON leads(ref_code);
 CREATE INDEX idx_leads_payment_intent ON leads(stripe_payment_intent_id);
 
 CREATE INDEX idx_email_outbox_pending ON email_outbox(dispatched_at, created_at);
+
+CREATE INDEX idx_dispute_reconciliation_dispute
+  ON dispute_reconciliation(dispute_id, outcome);
+
+-- ---- triggers --------------------------------------------------
+
+CREATE TRIGGER apply_dispute_closure
+AFTER INSERT ON dispute_closures
+BEGIN
+  INSERT INTO payment_disputes (payment_intent_id, dispute_id, status, amount_cents, updated_at)
+  VALUES (NEW.payment_intent_id, NEW.dispute_id, NEW.outcome, NEW.amount_cents, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  ON CONFLICT(payment_intent_id, dispute_id) DO UPDATE SET
+    status = excluded.status,
+    amount_cents = excluded.amount_cents,
+    updated_at = excluded.updated_at
+  WHERE payment_disputes.status = 'open';
+
+  UPDATE leads
+  SET dispute_open = CASE WHEN EXISTS (
+        SELECT 1 FROM payment_disputes
+        WHERE payment_intent_id = NEW.payment_intent_id AND status = 'open'
+      ) THEN 1 ELSE 0 END,
+      status = CASE
+        WHEN EXISTS (
+          SELECT 1 FROM payment_disputes
+          WHERE payment_intent_id = NEW.payment_intent_id AND status = 'open'
+        ) THEN CASE WHEN status = 'paid' THEN 'disputed' ELSE status END
+        WHEN NEW.outcome = 'won' AND status = 'disputed' THEN 'paid'
+        WHEN NEW.outcome = 'warning_closed' AND status = 'disputed' THEN 'paid'
+        WHEN NEW.outcome NOT IN ('won','warning_closed') AND status IN ('paid','disputed') THEN 'refunded'
+        ELSE status END,
+      refunded_amount_cents = CASE WHEN NEW.outcome = 'won' OR NEW.outcome = 'warning_closed' THEN refunded_amount_cents
+        ELSE MIN(COALESCE(paid_amount_cents,0), COALESCE(refunded_amount_cents,0) + NEW.amount_cents) END
+  WHERE stripe_payment_intent_id = NEW.payment_intent_id;
+END;
+
+CREATE TRIGGER preserve_unidentified_dispute
+BEFORE INSERT ON payment_disputes
+WHEN NEW.dispute_id <> 'local:unresolved'
+AND EXISTS (SELECT 1 FROM leads WHERE stripe_payment_intent_id=NEW.payment_intent_id
+            AND (dispute_open=1 OR status='disputed'))
+AND NOT EXISTS (SELECT 1 FROM payment_disputes WHERE payment_intent_id=NEW.payment_intent_id
+                AND status='open')
+BEGIN
+  INSERT INTO payment_disputes(payment_intent_id, dispute_id, status)
+  VALUES (NEW.payment_intent_id, 'local:unresolved', 'open');
+END;
