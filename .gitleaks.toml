@@ -1,0 +1,36 @@
+# gitleaks configuration for Sofrito Studio (MER-018).
+# Extends gitleaks' default ruleset and adds project-specific secret shapes.
+# Run locally:  gitleaks dir --config .gitleaks.toml --redact pivot-site
+# Run on history: gitleaks git --config .gitleaks.toml --redact
+title = "Sofrito Studio gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "sofrito-stripe-live-or-test-secret"
+description = "Stripe secret key (live or test)"
+regex = '''sk_(live|test)_[A-Za-z0-9]{24,}'''
+keywords = ["sk_live_", "sk_test_"]
+
+[[rules]]
+id = "sofrito-stripe-webhook-secret"
+description = "Stripe webhook signing secret"
+regex = '''whsec_[A-Za-z0-9]{24,}'''
+keywords = ["whsec_"]
+
+[[rules]]
+id = "sofrito-resend-api-key"
+description = "Resend API key"
+regex = '''re_[A-Za-z0-9]{24,}'''
+keywords = ["re_"]
+
+[allowlist]
+description = "Documentation placeholders and generated lockfiles"
+paths = [
+  '''package-lock\.json$''',
+  '''\.env\.example$''',
+]
+regexes = [
+  '''(your|example|placeholder|xxxx)[-_A-Za-z0-9]*''',
+]
