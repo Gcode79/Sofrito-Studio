@@ -184,7 +184,7 @@ async function tiktokTrack(env, { event, eventId, user, page, contents, value, c
           event,
           event_id: eventId,
           event_time: Math.floor(Date.now() / 1000),
-          // Test events were previously hardcoded (TEST95993), which makes
+          // Test events were previously hardcoded to a fixed test code, which makes
           // TikTok discard EVERY server-side event from attribution — an
           // integration-test leftover in the production path. The code is
           // now opt-in via the TIKTOK_TEST_EVENT_CODE var: set it only while
