@@ -120,7 +120,7 @@ platform UI; never put the CTA inside the image (email) — always as live text.
   contact form, or a session) → the lead enters the outreach pipeline → the lead becomes a
   customer. More leads = more site visits = more potential customers. Content is the top of that funnel.
 - Each post carries at least one natural steering mechanism: a service link (services.html), a
-  work piece (`/work/...`), the free guide (`/freebies/digital-guide.md`), or a Journal/blog page.
+  work piece (`/work/...`), or a Journal/blog page. (No free guide is published yet; do not link one.)
 - Soft CTA on discovery posts; explicit CTA on conversion posts. Hard sales on awareness posts = flagged off.
 - Titles + meta descriptions carry the niche keyword family ("brand studio for food businesses") so
   search traffic lands on-topic and on-site.

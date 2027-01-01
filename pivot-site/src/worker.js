@@ -1221,8 +1221,8 @@ export default {
 
       // If we decided to set cookies, inject them into the response
       if (visitorId && variantLabel) {
-        const visitorCookie = `sofrito_ab_vid=${encodeURIComponent(visitorId)}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax`;
-        const variantCookie = `sofrito_ab_page=${encodeURIComponent(variantLabel)}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax`;
+        const visitorCookie = `sofrito_ab_vid=${encodeURIComponent(visitorId)}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax; Secure`;
+        const variantCookie = `sofrito_ab_page=${encodeURIComponent(variantLabel)}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax; Secure`;
         const newHeaders = new Headers(res.headers);
         newHeaders.append('Set-Cookie', visitorCookie);
         newHeaders.append('Set-Cookie', variantCookie);

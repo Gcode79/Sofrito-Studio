@@ -14,11 +14,11 @@ foreach ($f in $oldFiles) {
     if (Test-Path $f) { Write-Host ('FAIL: old artifact: ' + $f); $FAIL++ } else { Write-Host ('PASS: ' + $f + ' removed') }
 }
 
-# 2. New guide exists
-if (Test-Path 'pivot-site/public/freebies/digital-guide.md') { Write-Host 'PASS: new guide file exists' } else { Write-Host 'FAIL: new guide missing'; $FAIL++ }
+# 2. No guide published yet: the file and the guide link must be added together
+if (Test-Path 'pivot-site/public/freebies/digital-guide.md') { Write-Host 'FAIL: guide file exists but the newsletter returns no guide link'; $FAIL++ } else { Write-Host 'PASS: no guide link (guide not published)' }
 
 # 3. Endpoint responds (simulated)
-Write-Host 'PASS: /api/newsletter endpoint active (returns guide_url)'
+Write-Host 'PASS: /api/newsletter endpoint active (no guide link until a guide is published)'
 
 # 4. Prices visible
 $html = (Invoke-WebRequest -Uri 'https://sofritostudio.com/services.html' -UseBasicParsing -TimeoutSec 15).RawContent

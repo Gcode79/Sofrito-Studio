@@ -25,12 +25,13 @@ for f in "content-source/marketing-docs/01-sofrito-101-guide.md" \
   fi
 done
 
-# 2. New digital guide must exist
+# 2. No digital guide is published yet, so the newsletter returns no guide link.
+# A guide file and a guide_url must be added together, never one without the other.
 if [ -f "pivot-site/public/freebies/digital-guide.md" ]; then
-  echo "PASS: new guide file exists (/freebies/digital-guide.md)"
-else
-  echo "FAIL: new digital-guide.md missing"
+  echo "FAIL: digital-guide.md exists but the newsletter returns no guide link; add guide_url and the file together"
   FAIL=1
+else
+  echo "PASS: no guide link (guide not published)"
 fi
 
 # 3. Endpoint must return new guide URL (not coquito)

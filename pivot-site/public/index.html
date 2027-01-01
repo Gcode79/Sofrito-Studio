@@ -385,7 +385,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                 <label class="fq-label" for="fq-name">Your name</label>
                 <input class="fq-input" id="fq-name" type="text" autocomplete="name" placeholder="e.g. Maria Delgado">
                 <label class="fq-label" for="fq-biz">Business name</label>
-                <input class="fq-input" id="fq-biz" type="text" placeholder="e.g. Delgado's Kitchen">
+                <input class="fq-input" id="fq-biz" type="text" placeholder="e.g. Delgado's Kitchen" autocomplete="organization">
                 <label class="fq-label" for="fq-email">Email — where the audit goes</label>
                 <input class="fq-input" id="fq-email" type="email" autocomplete="email" placeholder="you@yourbusiness.com">
                 <div id="fq-turnstile" style="margin-top:14px"></div>
@@ -816,7 +816,7 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                     </div>
                     <div>
                         <label for="business_type" class="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-widest">Business Type</label>
-                        <select id="business_type" class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors appearance-none">
+                        <select id="business_type" class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors appearance-none" autocomplete="off">
                             <option value="" class="bg-zinc-900">Select...</option>
                             <option value="food_truck" class="bg-zinc-900">Food Truck</option>
                             <option value="restaurant" class="bg-zinc-900">Restaurant</option>
@@ -827,16 +827,16 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                     </div>
                     <div>
                         <label for="showcase_link" class="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-widest">Where can we see your food? <span class="text-zinc-500">*</span></label>
-                        <input type="text" id="showcase_link" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="@yourbusiness or https://…" class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors" required>
+                        <input type="text" id="showcase_link" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="@yourbusiness or https://…" class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors" required autocomplete="url">
                         <p class="text-xs text-zinc-500 mt-1.5">Instagram, website, or wherever your food lives online.</p>
                     </div>
                     <div>
                         <label for="fit_reason" class="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-widest">Why you&rsquo;re a fit <span class="text-zinc-500">(Optional)</span></label>
-                        <textarea id="fit_reason" rows="3" placeholder="Tell us about your business and why the timing is right." class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors"></textarea>
+                        <textarea id="fit_reason" rows="3" placeholder="Tell us about your business and why the timing is right." class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors" autocomplete="off"></textarea>
                     </div>
                     <div>
                         <label for="message" class="block text-xs font-bold text-zinc-400 mb-2 uppercase tracking-widest">Anything else? (Optional)</label>
-                        <textarea id="message" rows="3" class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors"></textarea>
+                        <textarea id="message" rows="3" class="w-full px-4 py-3 bg-black/50 border border-white/10 text-white focus:outline-none focus:border-orange-500 transition-colors" autocomplete="off"></textarea>
                     </div>
                     <div id="lead-turnstile"></div>
                     <div id="form-error" class="hidden text-red-500 text-sm mt-3 text-center" aria-live="polite"></div>
