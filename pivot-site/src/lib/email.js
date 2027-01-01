@@ -18,6 +18,8 @@ import followUpDay30 from '../emails/follow-up-day30.html';
 import followUpLeadReminder from '../emails/follow-up-lead-reminder.html';
 import formConfirm from '../emails/form-confirm.html';
 import foundingApplicationAck from '../emails/founding-application-ack.html';
+import foundingSlaEscalate from '../emails/founding-sla-escalate.html';
+import foundingSlaBreach from '../emails/founding-sla-breach.html';
 import foundingApplicationNotify from '../emails/founding-application-notify.html';
 import invoicePaidNotify from '../emails/invoice-paid-notify.html';
 import invoiceTriggerNotify from '../emails/invoice-trigger-notify.html';
@@ -53,6 +55,8 @@ const REPO_EMAIL_TEMPLATES = Object.freeze({
   'form-confirm.html': formConfirm,
   'founding-application-ack.html': foundingApplicationAck,
   'founding-application-notify.html': foundingApplicationNotify,
+  'founding-sla-escalate.html': foundingSlaEscalate,
+  'founding-sla-breach.html': foundingSlaBreach,
   'invoice-paid-notify.html': invoicePaidNotify,
   'invoice-trigger-notify.html': invoiceTriggerNotify,
   'lead-won.html': leadWon,

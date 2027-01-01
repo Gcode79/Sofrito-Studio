@@ -61,3 +61,23 @@ export function resolvePaymentKey({ isLive, completedPaymentEvent, sessionId }) 
 export function isoCutoffSql(interval) {
   return `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '${interval}')`;
 }
+
+// ------------------------------------------------------------
+// Business-day arithmetic for the founding two-business-day reply promise.
+// Hawaii (HST) has no DST, so a fixed UTC-10 offset is exact for the business
+// clock. Saturdays and Sundays are skipped; the wall-clock time of day is kept.
+// Known gap: public holidays are NOT modeled (a holiday counts as a business
+// day). Returns an epoch-ms timestamp.
+// ------------------------------------------------------------
+export const BUSINESS_TZ_OFFSET_HOURS = -10;
+export function addBusinessDays(startMs, n, offsetHours = BUSINESS_TZ_OFFSET_HOURS) {
+  const off = offsetHours * 3600000;
+  let t = startMs + off; // shift into business wall-clock time
+  let left = n;
+  while (left > 0) {
+    t += 86400000;
+    const dow = new Date(t).getUTCDay();
+    if (dow !== 0 && dow !== 6) left -= 1;
+  }
+  return t - off;
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Founding reply promise breached / Promesa incumplida</title></head>
+<body style="margin:0;background:#F9FAFB;font-family:Arial,Helvetica,sans-serif;color:#0F172A;">
+  <div style="max-width:600px;margin:0 auto;padding:24px;">
+    <p style="font-family:Georgia,serif;font-size:20px;color:#0F172A;margin:0 0 20px;">Sofrito<span style="color:#EA580C;">Studio</span></p>
+    <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:28px;">
+      <h1 style="font-family:Georgia,serif;font-size:21px;color:#B91C1C;margin:0 0 8px;">Promise breached: founding reply overdue</h1>
+      <p style="font-size:14px;color:#64748B;margin:0 0 12px;">Still status "new" after two business days. The applicant was told to expect a reply within two business days. That deadline was {{lead.due_at}}.</p>
+      <table style="width:100%;font-size:14px;color:#334155;border-collapse:collapse;">
+        <tr><td style="padding:6px 0;color:#94A3B8;width:38%;">Name</td><td style="padding:6px 0;"><strong>{{lead.name}}</strong></td></tr>
+        <tr><td style="padding:6px 0;color:#94A3B8;">Business</td><td style="padding:6px 0;">{{lead.business_name}}</td></tr>
+        <tr><td style="padding:6px 0;color:#94A3B8;">Email</td><td style="padding:6px 0;"><a href="mailto:{{lead.email}}" style="color:#EA580C;">{{lead.email}}</a></td></tr>
+        <tr><td style="padding:6px 0;color:#94A3B8;">Received</td><td style="padding:6px 0;">{{lead.created_at}}</td></tr>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

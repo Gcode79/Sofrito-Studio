@@ -5,7 +5,7 @@
 // ============================================================
 
 import { json, fail, uuid, nowIso, daySince, formatSessionDate, paidAtMs, PACKAGE_FALLBACK, calendlyPrefillUrl, nowEpoch, readWebhookText } from './http.js';
-import { isoCutoffSql } from './pure.js';
+import { isoCutoffSql, addBusinessDays } from './pure.js';
 import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
 import { getSessionPriceCents, ensureFreshCheckoutUrl, splitMilestoneAmounts } from './billing.js';
 import { bookingLead } from './booking.js';
@@ -409,6 +409,51 @@ async function runWonLeadFallbacks(env) {
   }
 }
 
+// Founding two-business-day reply promise (owner commitment). A founding
+// application still at status 'new' escalates to the founder after one
+// business day and is flagged promise-breached after two. Deduped per lead via
+// emails_sent (template name + lead id), so each stage fires once. Reuses the
+// hourly runLeadAutomations cycle; the breach also emits a webhook.
+export async function runFoundingSla(env, nowMs = Date.now()) {
+  const rows = await env.DB.prepare(
+    `SELECT id, created_at, name, email, business_name
+     FROM leads
+     WHERE channel = 'founding_application' AND status = 'new'
+       AND paid_at IS NULL AND unsubscribed_at IS NULL
+     ORDER BY created_at ASC LIMIT 200`
+  ).all();
+  for (const lead of rows.results || []) {
+    const startMs = Date.parse(lead.created_at);
+    if (!Number.isFinite(startMs)) continue;
+    const escalateAt = addBusinessDays(startMs, 1);
+    const breachAt = addBusinessDays(startMs, 2);
+    if (nowMs >= breachAt) {
+      if (await sentAlready(env, 'founding-sla-breach.html', lead.id)) continue;
+      const withDue = { ...lead, due_at: new Date(breachAt).toISOString() };
+      await enqueueEmail(env, {
+        kind: 'email',
+        to: env.NOTIFICATION_EMAIL || '',
+        template: 'founding-sla-breach.html',
+        subject: `PROMISE BREACHED: founding reply overdue — ${lead.name}`,
+        data: { lead: withDue, siteUrl: env.SITE_URL || '' },
+        lead_id: lead.id,
+      });
+      await enqueueWebhook(env, 'founding.promise_breached', withDue);
+    } else if (nowMs >= escalateAt) {
+      if (await sentAlready(env, 'founding-sla-escalate.html', lead.id)) continue;
+      const withDue = { ...lead, due_at: new Date(breachAt).toISOString() };
+      await enqueueEmail(env, {
+        kind: 'email',
+        to: env.NOTIFICATION_EMAIL || '',
+        template: 'founding-sla-escalate.html',
+        subject: `Founding reply due: ${lead.name}`,
+        data: { lead: withDue, siteUrl: env.SITE_URL || '' },
+        lead_id: lead.id,
+      });
+    }
+  }
+}
+
 async function runLeadAutomations(env) {
   const warm = await env.DB.prepare(
     `SELECT id, created_at, name, email, phone, business_name, business_type, package_interest, budget, message, channel, score, source, updated_at, status
@@ -466,6 +511,7 @@ async function runLeadAutomations(env) {
     }
   }
 
+  await runFoundingSla(env);
   await runWonLeadFallbacks(env);
 }
 
