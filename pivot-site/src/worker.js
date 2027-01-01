@@ -40,7 +40,7 @@ import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, process
 import { createStripeCheckoutSession, ensureFreshCheckoutUrl, getSessionPriceCents, getStripeCheckoutSession, handleStripeWebhook, handleInvoiceStatus, handleInvoiceReconcile, handleInvoiceTrigger } from './lib/billing.js';
 import { handleCalendlyWebhook } from './lib/booking.js';
 import { handlePartnerSignup, handlePartnerClick, handlePartnerPayouts, recordAttributionForPaidLead, normalizeRefCode } from './lib/affiliates.js';
-import { handleUnbilledFinalSweep, handleBookingSafetyNet, handleCheckoutSafetyNet, handleSecondCheckoutNudge, runSessionAutomations, runWonLeadFallbacks, runLeadAutomations, weeklyDigest, handleFlowGenerate, getAbCache, putAbCache, getRunningPageTestId, abTestTerminated } from './lib/automations.js';
+import { handleUnbilledFinalSweep, handleBookingSafetyNet, handleCheckoutSafetyNet, handleSecondCheckoutNudge, runSessionAutomations, runWonLeadFallbacks, runLeadAutomations, weeklyDigest, handleFlowGenerate, getAbCache, putAbCache, getRunningPageTestId, abTestTerminated, terminatePageAbTestsOnce } from './lib/automations.js';
 
 // ------------------------------------------------------------
 // Public routes
@@ -802,6 +802,7 @@ async function handleNewsletter(request, env, ctx) {
         const res = await fetch('https://api.buttondown.com/v1/subscribers', {
           method: 'POST',
           headers: { Authorization: `Token ${key}`, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10000),
           body: JSON.stringify({ email_address: email, type: 'regular', referrer_url: body.referrer_url || '' }),
         });
         if (!res.ok) {
@@ -822,7 +823,9 @@ async function handleNewsletter(request, env, ctx) {
       contents: [{ content_id: 'digital-guide', content_type: 'product', content_name: 'Sofrito Digital Guide' }],
     })
   );
-  return json({ ok: true, guide_url: (env.SITE_URL || 'https://sofritostudio.com') + '/freebies/digital-guide.md' });
+  // No guide file is published yet, so no link is returned. Re-add a guide_url
+  // only together with a real published file.
+  return json({ ok: true });
 }
 
 async function handleEvent(request, env, ctx) {
@@ -1101,7 +1104,7 @@ export default {
         if (p === '/api/partners/signup' && request.method === 'POST')
           return await handlePartnerSignup(request, env, ctx);
         if (p === '/api/partners/click' && request.method === 'POST')
-          return await handlePartnerClick(request, env);
+          return await handlePartnerClick(request, env, ctx);
         if (p === '/api/partners/payouts' && (request.method === 'GET' || request.method === 'PATCH')) {
           const g = adm();
           if (g) return g;
@@ -1294,17 +1297,11 @@ const PRETTY_URLS = {
   },
 
   async scheduled(controller, env, ctx) {
-    // ── A/B test termination (one-time) ──
-    const alreadyTerminated = await env.CONFIG.get('ab_test_terminated');
-    if (!alreadyTerminated) {
-      try {
-        await env.DB.prepare(
-          "UPDATE ab_tests SET status = 'completed', winner_variant = 'control' WHERE entity = 'page' AND status = 'running'"
-        ).run();
-        await env.CONFIG.put('ab_test_terminated', '1');
-      } catch (e) {
-        console.error('ab test termination failed', e.message);
-      }
+    // ── A/B test termination (one-time, re-run safe; see terminatePageAbTestsOnce) ──
+    try {
+      await terminatePageAbTestsOnce(env);
+    } catch (e) {
+      console.error('ab termination step crashed; continuing with sweeps', e.message);
     }
 
     const now = new Date();

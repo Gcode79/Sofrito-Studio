@@ -171,6 +171,9 @@ async function verifyTurnstile(env, token) {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ secret, response: token }),
+      // Bounded wait (audit): a hung Turnstile call used to hold the request
+      // until the Worker limit. Timeout falls into the existing catch => false.
+      signal: AbortSignal.timeout(8000),
     });
     const data = await res.json();
     if (!data.success) return false;
@@ -210,7 +213,16 @@ const DEFAULT_WEIGHTS = {
 
 async function scoreLead(env, lead) {
   const raw = await env.CONFIG.get('scoring/weights');
-  const w = raw ? { ...DEFAULT_WEIGHTS, ...JSON.parse(raw) } : DEFAULT_WEIGHTS;
+  // Guarded parse (audit): one malformed KV write must not fail lead capture.
+  let overrides = {};
+  if (raw) {
+    try {
+      overrides = JSON.parse(raw);
+    } catch (e) {
+      console.error('scoring/weights KV malformed, using defaults', e.message);
+    }
+  }
+  const w = { ...DEFAULT_WEIGHTS, ...overrides };
   let score = 0;
   if (lead.package_interest) score += w.package_specific;
   if (lead.budget) score += w.budget_set;

@@ -249,7 +249,7 @@ test('/api/newsletter records the subscriber and survives Buttondown failure', a
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.ok, true);
-    assert.ok(data.guide_url.includes('/freebies/digital-guide.md'));
+    assert.equal(data.guide_url, undefined, 'no link until a guide file is published');
     const row = h.db.prepare("SELECT email FROM newsletter_subscribers WHERE email='reader@example.test'").get();
     assert.ok(row, 'subscriber recorded locally even when Buttondown is down');
   } finally {

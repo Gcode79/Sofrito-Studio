@@ -177,6 +177,7 @@ async function tiktokTrack(env, { event, eventId, user, page, contents, value, c
     const res = await fetch('https://business-api.tiktok.com/open_api/v1.3/event/track/', {
       method: 'POST',
       headers: { 'Access-Token': token, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         event_source: 'web',
         event_source_id: TIKTOK_PIXEL_ID,

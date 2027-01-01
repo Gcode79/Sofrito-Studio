@@ -25,7 +25,7 @@ async function main() {
   console.log('Base: ' + BASE);
 
   const nl = await post('/api/newsletter', { email, source: 'smoke-test' });
-  expect(nl.status === 200 && nl.json && nl.json.ok === true && /digital-guide/.test(nl.json.guide_url || ''), 'newsletter -> ok + guide_url');
+  expect(nl.status === 200 && nl.json && nl.json.ok === true && !('guide_url' in nl.json), 'newsletter -> ok, no dead guide link');
 
   const ct = await post('/api/contact', { name: 'Smoke Test', email, message: 'This is a local smoke test submission.', source: 'smoke-test' });
   expect(ct.status === 201 && ct.json && ct.json.ok === true && typeof ct.json.id === 'string', 'contact -> 201 + lead id');

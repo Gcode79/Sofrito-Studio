@@ -283,7 +283,7 @@
         .then(function (r) {
           return r.json().then(function (b) {
             if (!r.ok) throw new Error('newsletter');
-            setStatus('guide-status', 'It\'s on the way. Check your inbox for the guide. <a href="' + (b.guide_url || '#') + '" class="underline text-white hover:text-orange-100">Download it now ￫</a>', true);
+            setStatus('guide-status', 'It\'s on the way. Check your inbox for the guide.', true);
             track('guide_subscribe', { email: email });
             zaraz('Guide Subscribe', { email: email, source: 'guide' });
             ttqIdentify({ email: email }, function () {

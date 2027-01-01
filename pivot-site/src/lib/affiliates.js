@@ -149,13 +149,23 @@ async function handlePartnerSignup(request, env, ctx) {
 // POST /api/partners/click — click beacon (stats only)
 // Body: { code, landing_page? }
 // ------------------------------------------------------------
-async function handlePartnerClick(request, env) {
+async function handlePartnerClick(request, env, ctx) {
   let body;
   try {
     body = await readJson(request);
   } catch (e) {
     return badBody(e);
   }
+  // Rate limit (audit): 120/min per IP. Over the limit the beacon is dropped
+  // silently with the same response shape as an unknown code, so the public
+  // page sees no change.
+  const xff = request.headers.get('x-forwarded-for') || '';
+  const ip = request.headers.get('cf-connecting-ip') || xff.split(',')[0].trim() || 'unknown';
+  const rlKey = rateLimitKey('rl:partners:click', ip, 60000);
+  const clickCount = parseInt((await env.CONFIG.get(rlKey)) || '0', 10);
+  if (clickCount >= 120) return json({ ok: true, tracked: false });
+  ctx.waitUntil(env.CONFIG.put(rlKey, String(clickCount + 1), { expirationTtl: 120 }));
+
   const aff = await findAffiliateByCode(env, body.code);
   if (!aff || aff.status !== 'active') return json({ ok: true, tracked: false });
   await env.DB.prepare(

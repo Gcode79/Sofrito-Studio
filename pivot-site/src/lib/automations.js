@@ -625,6 +625,42 @@ async function getRunningPageTestId(env) {
   }
 }
 
+// One-time termination of running landing-page A/B tests.
+// Re-run safety, by construction:
+//  - the "done" flag is recorded BEFORE the UPDATE, so once the termination has
+//    been attempted no later cron run repeats it. A later run therefore can
+//    never terminate a test started after the first run;
+//  - a failed KV read skips termination instead of running the UPDATE blind;
+//  - the UPDATE only touches status='running' rows, so it is a no-op on rows a
+//    previous run already completed.
+// Trade-off: if the UPDATE itself fails after the flag is written, it is logged
+// as an error and not retried automatically; an operator re-runs it by hand.
+async function terminatePageAbTestsOnce(env) {
+  let flag;
+  try {
+    flag = await env.CONFIG.get('ab_test_terminated');
+  } catch (e) {
+    console.error('ab termination flag read failed; skipping', e.message);
+    return 'skipped';
+  }
+  if (flag) return 'already-done';
+  try {
+    await env.CONFIG.put('ab_test_terminated', '1');
+  } catch (e) {
+    console.error('ab termination flag write failed; skipping', e.message);
+    return 'skipped';
+  }
+  try {
+    await env.DB.prepare(
+      "UPDATE ab_tests SET status = 'completed', winner_variant = 'control' WHERE entity = 'page' AND status = 'running'"
+    ).run();
+    return 'terminated';
+  } catch (e) {
+    console.error('ab test termination failed (flag already set; not retried)', e.message);
+    return 'failed';
+  }
+}
+
 async function abTestTerminated(env) {
   try {
     const flag = await env.CONFIG.get('ab_test_terminated');
@@ -650,4 +686,5 @@ export {
   putAbCache,
   getRunningPageTestId,
   abTestTerminated,
+  terminatePageAbTestsOnce,
 };
