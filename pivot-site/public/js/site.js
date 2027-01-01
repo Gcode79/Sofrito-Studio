@@ -105,7 +105,6 @@
     var name = '';
     if (p.indexOf('/services.html') !== -1) name = 'Services & Packages';
     else if (p.indexOf('/session.html') !== -1) name = 'Brand Session';
-    else if (p.indexOf('/work.html') !== -1) name = 'Recent Work';
     else if (p.indexOf('/blog/') !== -1) name = 'Journal';
     if (!name) return;
     ttq('ViewContent', { contents: [{ content_id: 'page', content_type: 'product', content_name: name }], currency: 'USD' });

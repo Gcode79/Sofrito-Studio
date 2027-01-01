@@ -56,12 +56,12 @@ fi
 
 # 5. Portfolio: /work/ pages are not in the repo. Fail on any link to them, so a
 # dead link is caught here instead of in a lead's inbox or on a live page.
-WORK_HITS=$(grep -rlE 'href="[^"]*/work(\.html|/)' pivot-site/public pivot-site/src/emails 2>/dev/null || true)
+WORK_HITS=$(grep -rlE 'href="[^"]*/work(\.html|/)' pivot-site/public pivot-site/src/emails pivot-site/scripts 2>/dev/null || true)
 if [ -n "$WORK_HITS" ]; then
   echo "FAIL: links point to /work/ pages that do not exist: $(echo $WORK_HITS | tr '\n' ' ')"
   FAIL=1
 else
-  echo "PASS: no link to a /work/ page in public or email templates"
+  echo "PASS: no link to a /work/ page in public, email, or script templates"
 fi
 
 # 6. Footer social links must include Instagram, Facebook, Pinterest

@@ -27,4 +27,4 @@ Rules:
 const out = await askOpenRouter({ prompt, temperature: 0.7, maxTokens: 900 });
 const p = writeContent(`case-${slugify(brief.slice(0, 40))}.md`, out);
 console.log('case study:', p);
-console.log('done — review for sensitivity, then add to work.html.');
+console.log('done — review for sensitivity before publishing. (No /work/ pages are published; see ops/now.md.)');

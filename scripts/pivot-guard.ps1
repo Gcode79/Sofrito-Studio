@@ -25,7 +25,7 @@ $html = (Invoke-WebRequest -Uri 'https://sofritostudio.com/services.html' -UseBa
 if ($html -match '<span data-price>[^-][^<]+</span>') { Write-Host 'PASS: prices visible (not \'-\')' } else { Write-Host 'FAIL: prices show \'-\''; $FAIL++ }
 
 # 5. Portfolio: /work/ pages are not in the repo. Fail on any link to them.
-$workHits = Get-ChildItem -Recurse -Path 'pivot-site/public','pivot-site/src/emails' -Include *.html | Select-String -Pattern 'href="[^"]*/work(\.html|/)'
+$workHits = Get-ChildItem -Recurse -Path 'pivot-site/public','pivot-site/src/emails','pivot-site/scripts' -Include *.html | Select-String -Pattern 'href="[^"]*/work(\.html|/)'
 if ($workHits) { Write-Host ('FAIL: links point to /work/ pages that do not exist: ' + (($workHits | ForEach-Object { $_.Path } | Sort-Object -Unique) -join ', ')); $FAIL++ } else { Write-Host 'PASS: no link to a /work/ page in public or email templates' }
 
 # 6. Footer social links
