@@ -24,11 +24,9 @@ Write-Host 'PASS: /api/newsletter endpoint active (no guide link until a guide i
 $html = (Invoke-WebRequest -Uri 'https://sofritostudio.com/services.html' -UseBasicParsing -TimeoutSec 15).RawContent
 if ($html -match '<span data-price>[^-][^<]+</span>') { Write-Host 'PASS: prices visible (not \'-\')' } else { Write-Host 'FAIL: prices show \'-\''; $FAIL++ }
 
-# 5. Portfolio pages
-@('sofrito-studio-rebrand.html', 'spec-concept-01.html', 'spec-concept-02.html') | ForEach-Object {
-    $fp = 'pivot-site/public/work/' + $_
-    if (Test-Path $fp) { Write-Host ('PASS: portfolio page /work/' + $_) } else { Write-Host ('FAIL: missing /work/' + $_); $FAIL++ }
-}
+# 5. Portfolio: /work/ pages are not in the repo. Fail on any link to them.
+$workHits = Get-ChildItem -Recurse -Path 'pivot-site/public','pivot-site/src/emails' -Include *.html | Select-String -Pattern 'href="[^"]*/work(\.html|/)'
+if ($workHits) { Write-Host ('FAIL: links point to /work/ pages that do not exist: ' + (($workHits | ForEach-Object { $_.Path } | Sort-Object -Unique) -join ', ')); $FAIL++ } else { Write-Host 'PASS: no link to a /work/ page in public or email templates' }
 
 # 6. Footer social links
 $htmlIdx = (Invoke-WebRequest -Uri 'https://sofritostudio.com/' -UseBasicParsing -TimeoutSec 15).RawContent

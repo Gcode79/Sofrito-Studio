@@ -32,7 +32,7 @@ Shape:
 - A working title and a one-line description.
 - 600-900 words. Start strong and specific (no "in today's world").
 - Use plain markdown: ## subheads, - bullets, occasional **bold**.
-- End with one concrete action the reader can do today AND one natural, genuine link to sofritostudio.com that this reader would actually click (services.html, a /work/ piece, or the free Digital Guide).
+- End with one concrete action the reader can do today AND one natural, genuine link to sofritostudio.com that this reader would actually click (services.html).
 - Never use these words: ${BANNED.join(', ')}. No emojis.
 
 Output exactly this format:

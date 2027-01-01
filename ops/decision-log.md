@@ -53,3 +53,10 @@
 **Result / follow-ups:**
 - Deployed via `npm run deploy` (wrangler 4.129.0), upload 1 file, 0 errors.
 - Next: monitor consent interactions in ops/scorecard; archive this memo's diff when next weekly review occurs.
+
+## Correction 2026-12-31 — D18 and /work/ pages
+- D18 said `work/spec-concept-03.html` was added to the sitemap and is live. Neither holds: the page is not in the repo, commit `4b3c3cd` is not in this repo's history, and production `/work/spec-concept-03.html` does not resolve.
+- The /work/ pages are therefore treated as absent. No doc, guide, or guard may expect or link them until they are published.
+- The `/quiz` page was added to the repo sitemap on 2026-12-31 as an intended public page.
+- Open: `welcome-2` email template links to `/work.html`, which does not exist (reported, not edited).
+- Open: `/sprint` is served on production, while the repo has no `sprint.html` and the Worker 301s `/sprint.html` to `/`. Needs an owner decision on the source of truth.
