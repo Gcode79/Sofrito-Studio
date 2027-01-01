@@ -282,7 +282,7 @@
         .then(function (r) {
           return r.json().then(function (b) {
             if (!r.ok) throw new Error('newsletter');
-            setStatus('guide-status', 'It\'s on the way. Check your inbox for the guide.', true);
+            setStatus('guide-status', 'Thanks — you\'re subscribed. We\'ll email you when the guide is ready.', true);
             track('guide_subscribe', { email: email });
             zaraz('Guide Subscribe', { email: email, source: 'guide' });
             ttqIdentify({ email: email }, function () {
