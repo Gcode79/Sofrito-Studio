@@ -25,10 +25,10 @@ Status: ✅ APPROVED — per founder decision 2026-09-11 (option 1); publishing 
 - `Google Flow - Sep 11 - 16-34_6_CTA_1080x1920.mp4` — Video 06 (queued ig-106/fb-106, pin cover-06)
 - `SofritoStudio_ad_business_model_1080p_CTA_1080x1920.mp4` — byte-identical duplicate of Video 06; retained, NOT queued (decided 2026-09-12)
 
-All in: `C:\Users\josho\SofritoStudio\growth\social\approved\CTA-2026-09-11-B01\publish-ready\` (1080x1920, 24fps, ~10s, H.264+AAC).
+All in: `%USERPROFILE%\SofritoStudio\growth\social\approved\CTA-2026-09-11-B01\publish-ready\` (1080x1920, 24fps, ~10s, H.264+AAC).
 
 ## Excluded (NOT in scope — held as DRAFT, do not publish)
-- 3× `v12771gd*.mp4` clips — moved 2026-09-11 to `C:\Users\josho\Downloads\Video\CTA-drafts-DRAFT\excluded\` (kept for reference, disposition per founder acceptance of recommendation).
+- 3× `v12771gd*.mp4` clips — moved 2026-09-11 to `%USERPROFILE%\Downloads\Video\CTA-drafts-DRAFT\excluded\` (kept for reference, disposition per founder acceptance of recommendation).
 
 ## Associated draft docs (this folder)
 - `caption.txt` — exact per-platform caption copy + UTM links (source of truth).

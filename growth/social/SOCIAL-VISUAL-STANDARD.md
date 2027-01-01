@@ -1,6 +1,6 @@
 ---
 # SOCIAL VISUAL STANDARD — moved from home-level AGENTS.md (design tokens / scroll-viewport kept there)
-# Source: C:\Users\josho\AGENTS.md (lines 30-1525)
+# Source: %USERPROFILE%\AGENTS.md (lines 30-1525)
 # All content preserved VERBATIM — no edits.
 ---
 

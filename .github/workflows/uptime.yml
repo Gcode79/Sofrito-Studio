@@ -8,6 +8,10 @@ on:
     - cron: '0 */6 * * *'
   workflow_dispatch: {}
 
+# Least privilege: the default GITHUB_TOKEN is read-only for this workflow.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest

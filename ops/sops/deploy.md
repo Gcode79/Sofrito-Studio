@@ -19,7 +19,7 @@ production release under this procedure.
 
 ## Two-config gotcha (why `--config` is required)
 
-- Root `C:\Users\josho\SofritoStudio\wrangler.jsonc` defines `ofrito-tudio`, assets directory `deploy/`, and routes to `sofritostudio.com` WITHOUT custom_domain binding.
+- Root `%USERPROFILE%\SofritoStudio\wrangler.jsonc` defines `ofrito-tudio`, assets directory `deploy/`, and routes to `sofritostudio.com` WITHOUT custom_domain binding.
 - `pivot-site/wrangler.toml` defines `sofrito-studio`, assets directory `public/`, routes `sofritostudio.com` as `custom_domain = true`, and binds D1 `sofrito-db` (id `07a14d9b-fb0d-4413-a0b4-bd7d4389071a`) + migrations_dir `migrations/`.
 - Config discovery walks up from CWD. Running bare `wrangler deploy` from `pivot-site` picks the parent (wrong) `wrangler.jsonc`. Always pass `--config wrangler.toml` explicitly.
 

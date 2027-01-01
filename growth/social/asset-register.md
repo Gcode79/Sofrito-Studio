@@ -50,13 +50,13 @@ Status: ✅ APPROVED by founder 2026-09-11 (content + publish go, option 1: all 
 Purpose: Footer/awareness CTA videos for the 4 footer platforms (Instagram, Facebook, Pinterest, TikTok).
 Asset type: Original render of approved Sofrito ad MP4s (6 Google Flow + 1 business model) with deterministic FFmpeg CTA bar.
 CTA bar design (deterministic overlay — Path A): solid slate-900 (`#0F172A`) bottom bar ~14% height, 6px orange-600 (`#EA580C`) accent strip, white bold `sofritostudio.com` centered (arialbd.ttf). Encodes: libx264 crf 18, yuv420p, audio copied.
-- Sources: `C:\Users\josho\Downloads\Video\` (Google Flow - Sep 11 - 16-34.mp4 + _2–_6, SofritoStudio_ad_business_model_1080p_20260911170226.mp4)
-- Outputs: `C:\Users\josho\Downloads\Video\CTA-drafts-DRAFT\*_CTA.mp4` (7 files)
+- Sources: `%USERPROFILE%\Downloads\Video\` (Google Flow - Sep 11 - 16-34.mp4 + _2–_6, SofritoStudio_ad_business_model_1080p_20260911170226.mp4)
+- Outputs: `%USERPROFILE%\Downloads\Video\CTA-drafts-DRAFT\*_CTA.mp4` (7 files)
 - License: Original/producer-owned content; no third-party licensed imagery introduced; conceptual AI not involved in overlay.
 - Usage status: Approved — publish go given 2026-09-11 (option 1); manual publishing by founder recommended Mon 09-14 → Sun 09-20 (1 ad/day × all 4 platforms).
 - Excluded (held as DRAFT, not approved, do not publish): 3× v12771gd*.mp4 clips — moved 2026-09-11 to `Downloads\Video\CTA-drafts-DRAFT\excluded\`.
 - Verification: 7/7 — dims/fps/duration/audio preserved; accent strip RGB ~235/88/14 (`#EA580C`); bar body slate-900 blended with white text.
-- Publish-ready size set (2026-09-11): `C:\Users\josho\SofritoStudio\growth\social\approved\CTA-2026-09-11-B01\publish-ready\` — 7× `*_1080x1920.mp4` (5 upscaled 720×1280→1080×1920 lanczos crf18; 2 copied byte-identical). All 1080×1920 9:16, 24fps, ~10s, H.264+AAC. One master size fits all 4 platforms (IG/FB Reels + TikTok 1080×1920 recommended; Pinterest 9:16 approved cross-post size). Originals untouched.
+- Publish-ready size set (2026-09-11): `%USERPROFILE%\SofritoStudio\growth\social\approved\CTA-2026-09-11-B01\publish-ready\` — 7× `*_1080x1920.mp4` (5 upscaled 720×1280→1080×1920 lanczos crf18; 2 copied byte-identical). All 1080×1920 9:16, 24fps, ~10s, H.264+AAC. One master size fits all 4 platforms (IG/FB Reels + TikTok 1080×1920 recommended; Pinterest 9:16 approved cross-post size). Originals untouched.
   - Open questions RESOLVED (founder 2026-09-11): (A) ship 24fps as-is — re-order out; (B) Pinterest 9:16 full-bleed is the approved cross-post size — native 2:3 crop dropped.
 
 ---
