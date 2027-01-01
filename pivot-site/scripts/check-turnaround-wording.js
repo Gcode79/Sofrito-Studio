@@ -38,6 +38,10 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = process.argv[2] ? resolve(process.argv[2]) : join(here, '..', 'public');
+// Default also scans customer-facing email templates (receipts, notices). The
+// superseded phrase must not reach an email. src/lib is NOT scanned: it holds
+// SQL windows such as '-48 hours' that are not turnaround copy.
+const scanRoots = process.argv[2] ? [publicDir] : [publicDir, join(here, '..', 'src', 'emails')];
 
 const TEXT_EXTS = new Set(['.html', '.js', '.json', '.txt', '.xml', '.css', '.svg', '.md']);
 const SUPERSEDED = 'written direction lock';
@@ -58,7 +62,7 @@ const violations = [];
 let filesScanned = 0;
 let allowancesApplied = 0;
 
-for (const file of walk(publicDir)) {
+for (const file of scanRoots.flatMap((root) => [...walk(root)])) {
   filesScanned += 1;
   const lines = readFileSync(file, 'utf8').split('\n');
   lines.forEach((line, i) => {
@@ -88,4 +92,4 @@ if (violations.length > 0) {
   for (const v of violations) console.error(`  ${v}`);
   process.exit(1);
 }
-console.log(`turnaround-wording check: PASS — ${filesScanned} files scanned under ${publicDir}, 0 violations, ${allowancesApplied} allowance instance(s) applied`);
+console.log(`turnaround-wording check: PASS — ${filesScanned} files scanned under ${scanRoots.join(', ')}, 0 violations, ${allowancesApplied} allowance instance(s) applied`);

@@ -292,7 +292,7 @@ async function handleCalendlyCreated(env, ctx, payload, bookingUuid) {
         const sessionCents = creditExpired ? 0 : credit.cents;
         const remaining = `$${(splitMilestoneAmounts(sprintCents, sessionCents).final / 100).toFixed(0)}`;
         const retainedNote = credit.cents < paidCents ? ` ($${(credit.cents / 100).toFixed(0)} retained after a partial refund)` : '';
-        return `The $${(paidCents / 100).toFixed(0)} Stripe payment is recorded against this lead${retainedNote}. The remaining ${remaining} is due after written direction lock if the client starts the $${(sprintCents / 100).toFixed(0)} Brand & Web Sprint.`;
+        return `The $${(paidCents / 100).toFixed(0)} Stripe payment is recorded against this lead${retainedNote}. The remaining ${remaining} is due after written direction approval if the client starts the $${(sprintCents / 100).toFixed(0)} Brand & Web Sprint.`;
       })()
     : `No ${sessionPriceDollars} payment is linked to this booking yet. If the client paid under a different email, link it manually before the session.`;
   ctx.waitUntil(
