@@ -68,3 +68,13 @@
   - "Reply within two business days" to applicants: `public/index.html` (founding section note, ~line 324; application form note, ~line 846); `src/emails/founding-application-ack.html:9` ("within two business days, either way"); `public/index.html:786` ("Step 2 — Fit Check · Within Two Business Days").
   - Internal founder instruction: `src/emails/founding-application-notify.html:24` ("Review and reply within two business days").
   - Enforcement: `src/lib/automations.js:437` sends a reminder after one calendar day while a lead is still `new`. Nothing tracks a two-business-day deadline. No claims register exists in this repo, so the promise cannot be checked against one.
+
+## Owner decisions 2026-12-31 — public repo (recorded; not changed in-branch)
+Repo visibility is public. These items were reviewed and recorded. They are owner or Astro actions.
+- Personal notification address in `pivot-site/wrangler.toml` (`NOTIFICATION_EMAIL`). Owner: move it to a dashboard variable or secret. Astro handles the change with the owner. `wrangler.toml` is not edited in-branch.
+- Owner-email patterns in `pivot-site/src/lib/automations.js` (metrics exclusion) and a test fixture in `pivot-site/scripts/test-runtime.js`. Kept unchanged by owner constraint.
+- Author email on two commits already in history. Not rewritten (no history rewrite or force-push on this branch). Option for future commits: GitHub "keep my email private".
+- Cloudflare account, D1 database, and KV namespace identifiers in `wrangler.toml`. Identifiers, not credentials. Not changed.
+- Business folders (`sales/`, `strategy/`, `client-templates/`, `growth/`, `research/`, `ops/`) are public. Not moved. Keyword scan found no financial or identity data; the scan was not a full read.
+- `/api/checkout-status` no longer returns name or email (see the commit that changed it). The Calendly link is no longer prefilled, so the booking form asks for those details again.
+- Secret-scan CI job added. Baseline `.secrets.baseline` holds 15 reviewed non-credentials (hashes only).
