@@ -15,7 +15,7 @@ const PAYER_NAME = 'Seeded Payer';
 function fakeEnv() {
   const kv = new Map();
   return {
-    STRIPE_API_KEY: 'sk_test_placeholder_not_real',
+    STRIPE_API_KEY: 'stub',
     SITE_URL: 'https://sofritostudio.com',
     CONFIG: {
       async get(k) { return kv.has(k) ? kv.get(k) : null; },
