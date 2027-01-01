@@ -4,10 +4,10 @@
 // Split from worker.js 2026-10-04. No behavior change.
 // ============================================================
 
-import { flattenInvoiceMetadata, extractIndividualRefund, shouldAttemptStripeInvoice, resolvePaymentKey, isoCutoffSql } from './pure.js';
+import { flattenInvoiceMetadata, extractIndividualRefund, shouldAttemptStripeInvoice, resolvePaymentKey } from './pure.js';
 import { json, fail, nowIso, nowEpoch, uuid, calendlyPrefillUrl, readJson, badBody, readWebhookText, hmacSha256, safeEqual, PACKAGE_FALLBACK, paidAtMs } from './http.js';
 import { persistPaymentEmails, dispatchEmailOutbox } from './outbox.js';
-import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, sentPaymentEmailAlready, updateLeadPaidState, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
+import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, sentPaymentEmailAlready, updateLeadPaidState, resolveSessionCreditCents } from './email.js';
 import { recordAttributionForPaidLead } from './affiliates.js';
 
 // SESSION_PRICE_CENTS lives in KV so the price can change without a deploy,

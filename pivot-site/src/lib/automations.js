@@ -4,7 +4,7 @@
 // Split from worker.js 2026-10-04. No behavior change.
 // ============================================================
 
-import { json, fail, uuid, nowIso, daySince, formatSessionDate, paidAtMs, PACKAGE_FALLBACK, calendlyPrefillUrl, nowEpoch, readWebhookText } from './http.js';
+import { json, fail, daySince, formatSessionDate, paidAtMs, PACKAGE_FALLBACK, calendlyPrefillUrl, nowEpoch, readWebhookText } from './http.js';
 import { isoCutoffSql, addBusinessDays } from './pure.js';
 import { enqueueEmail, enqueueWebhook, sentAlready, emailRecordedByEvent, trackEmailQueued, sendResend, updateEmailTracking, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
 import { getSessionPriceCents, ensureFreshCheckoutUrl, splitMilestoneAmounts } from './billing.js';

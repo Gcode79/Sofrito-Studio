@@ -7,7 +7,7 @@
 import { json, fail, nowIso, readWebhookText, hmacSha256, safeEqual, uuid, escapeHtml, PACKAGE_FALLBACK, paidAtMs, scoreLead } from './http.js';
 import { normalizeRefCode } from './affiliates.js';
 import { getSessionPriceCents, splitMilestoneAmounts } from './billing.js';
-import { enqueueEmail, enqueueWebhook, sentAlready, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
+import { enqueueEmail, enqueueWebhook, getLeadPaidAmountCents, resolveSessionCreditCents } from './email.js';
 
 // ------------------------------------------------------------
 // Calendly bookings (S19) — session GMV + owner handoff

@@ -26,7 +26,6 @@ import { json, fail, readJson, badBody, nowIso, uuid, verifyTurnstile, authorize
 import { enqueueEmail } from './email.js';
 
 const COMMISSION_CENTS = 10000; // $100 flat
-const REF_COOKIE_DAYS = 30;
 
 // Uppercase letters, digits, dashes only. Codes are generated, but typed
 // codes (Calendly Q&A, manual entry) go through this too.
@@ -242,7 +241,6 @@ async function recordAttributionForPaidLead(env, leadId, amountCents) {
 
 export {
   COMMISSION_CENTS,
-  REF_COOKIE_DAYS,
   normalizeRefCode,
   findAffiliateByCode,
   handlePartnerSignup,
