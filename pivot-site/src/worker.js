@@ -98,10 +98,9 @@ async function handleSiteConfig(env) {
 // POST /api/checkout-status — lets the success page verify a payment after
 // Stripe redirects back to /success.html?session_id=.... Only the session id
 // format is trusted from the client; everything else comes from Stripe's API.
-// Never expose secrets or amounts in the response. The payer's own stored
-// name/email ARE returned on a verified paid session — only to prefill the
-// payer's own Calendly booking, and only matched by session id in our DB
-// (never from editable URL params).
+// Never expose secrets, amounts, or personal data in the response. A paid
+// session returns only { status: 'paid' }; name and email are not returned
+// (this endpoint answers anyone who holds a session id).
 async function handleCheckoutStatus(request, env, ctx) {
   let sessionId = '';
   try {
@@ -125,41 +124,10 @@ async function handleCheckoutStatus(request, env, ctx) {
   if (ctx) ctx.waitUntil(env.CONFIG.put(rlKey, String(rlCount + 1), { expirationTtl: 120 }));
   const session = await getStripeCheckoutSession(env, sessionId);
   if (!session || session.missing || session.unavailable) return json({ status: 'unknown' });
-  if (session.payment_status === 'paid') {
-    // Payer's own stored identity for Calendly prefill. Matched by session
-    // id in our DB — the success page must not trust ?name=/ ?email= URL
-    // params, which the payer can freely edit.
-    let name = '';
-    let email = '';
-    try {
-      let lead = await env.DB.prepare(
-        `SELECT name, email FROM leads WHERE stripe_session_id = ? LIMIT 1`
-      )
-        .bind(sessionId)
-        .first();
-      // P2-5: after a session-id rotation the success URL carries the
-      // superseded session id, so the lookup above misses and Calendly
-      // prefill goes blank. Fall back to the deterministic lead_id in the
-      // session metadata (returned by the Stripe retrieve above).
-      if (!lead) {
-        const metaLeadId = session.metadata && session.metadata.lead_id;
-        if (metaLeadId) {
-          lead = await env.DB.prepare(
-            `SELECT name, email FROM leads WHERE id = ? LIMIT 1`
-          )
-            .bind(metaLeadId)
-            .first();
-        }
-      }
-      if (lead) {
-        name = lead.name || '';
-        email = lead.email || '';
-      }
-    } catch (e) {
-      // Prefill is cosmetic — the paid state stands without it.
-    }
-    return json({ status: 'paid', name, email });
-  }
+  // Minimal response: the success page only needs the paid state. Name and
+  // email are deliberately NOT returned: this endpoint answers anyone who
+  // holds a session id, and the page never displays them.
+  if (session.payment_status === 'paid') return json({ status: 'paid' });
   if (session.status === 'open' && session.url) {
     return json({ status: 'requires_action', checkout_url: session.url });
   }

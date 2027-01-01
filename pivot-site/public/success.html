@@ -72,9 +72,9 @@
         (function() {
             var params = new URLSearchParams(window.location.search);
             var sessionId = params.get('session_id') || '';
-            // NOTE: name/email are deliberately NOT read from URL params —
-            // they are editable by the payer. The verified identity comes
-            // from /api/checkout-status, matched by session id in our DB.
+            // The status endpoint returns only the paid state. No name or
+            // email is read or prefilled: the Calendly link is the plain link,
+            // and the booking form collects the payer's details.
 
             var TITLES = {
                 'state-verifying': 'Confirming your payment\u2026',
@@ -88,16 +88,6 @@
                     document.getElementById(s).classList.toggle('hidden', s !== id);
                 });
                 document.getElementById('success-title').textContent = TITLES[id];
-            }
-
-            function prefillCalendly(name, email) {
-                var btn = document.getElementById('calendly-btn');
-                if (name || email) {
-                    var url = new URL(btn.href);
-                    if (name) url.searchParams.set('name', name);
-                    if (email) url.searchParams.set('email', email);
-                    btn.href = url.toString();
-                }
             }
 
             if (!sessionId) {
@@ -114,7 +104,6 @@
             .then(function(data) {
                 var status = data && data.status;
                 if (status === 'paid') {
-                    prefillCalendly(data.name || '', data.email || '');
                     show('state-paid');
                 } else if (status === 'requires_action' && data.checkout_url) {
                     document.getElementById('resume-btn').href = data.checkout_url;
