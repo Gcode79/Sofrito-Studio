@@ -56,3 +56,6 @@ jobs:
 
       - name: Unit regression tests (tests/)
         run: npm run test:unit
+
+      - name: Migration and repo-context tests
+        run: npm run test:migration && npm run test:context
