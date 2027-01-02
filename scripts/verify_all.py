@@ -353,6 +353,10 @@ def check_spikes():
 #     scripts/maintenance/scan_indexing.py, deleted in the same change)
 #     Warning-level: surfaces drift without gating deploys.
 # ------------------------------------------------------------------
+# Payment-return pages intentionally carry noindex (transactional, not for search).
+SEO_NOINDEX_INTENTIONAL = {"success.html", "cancelled.html"}
+
+
 def check_seo_indexing():
     deploy = ROOT / "pivot-site" / "public"
     issues = 0
@@ -363,8 +367,11 @@ def check_seo_indexing():
             warn("SEO", f"{rel}: no canonical link")
             issues += 1
         if re.search(r'<meta[^>]*name=["\']robots["\'][^>]*content=["\'][^"\']*noindex', text):
-            warn("SEO", f"{rel}: noindex (confirm intentional)")
-            issues += 1
+            # Deliberate: payment-return pages are kept out of search indexes.
+            # Any other noindex page still warns for confirmation.
+            if str(rel) not in SEO_NOINDEX_INTENTIONAL:
+                warn("SEO", f"{rel}: noindex (confirm intentional)")
+                issues += 1
     sitemap = deploy / "sitemap.xml"
     if sitemap.exists():
         locs = re.findall(r"<loc>(https://sofritostudio\.com[^<]*)</loc>",
