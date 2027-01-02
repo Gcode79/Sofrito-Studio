@@ -859,58 +859,57 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
     </main>
     <!-- Footer -->
     <footer class="bg-zinc-950 border-t border-white/10 pt-12 pb-8 px-6 max-w-7xl mx-auto">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-8 mb-8">
-            <!-- Brand Column -->
-            <div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-10 mb-10">
+            <!-- Brand + social -->
+            <div class="col-span-2 md:col-span-1">
                 <h3 class="text-white font-bold tracking-widest uppercase text-lg mb-3 font-sans">SOFRITO STUDIO</h3>
                 <p class="text-zinc-400 text-sm leading-relaxed">Brand foundations for independent food businesses.</p>
-                <a href="mailto:hello@sofritostudio.com" class="text-zinc-500 text-sm hover:text-zinc-200 transition-colors mt-4 block">hello@sofritostudio.com</a>
+                <a href="mailto:hello@sofritostudio.com" class="text-zinc-500 text-sm hover:text-zinc-200 transition-colors mt-3 block">hello@sofritostudio.com</a>
+                <div class="flex gap-4 mt-5">
+                    <a href="https://instagram.com/pr.sofritostudio" aria-label="Instagram" class="text-zinc-400 hover:text-zinc-200 transition-colors">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><circle cx="12" cy="12" r="5"/><circle cx="17.5" cy="6.5" r="1.5"/></svg>
+                                        </a>
+                    <a href="https://facebook.com/sofritostudio" aria-label="Facebook" class="text-zinc-400 hover:text-zinc-200 transition-colors">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+                                        </a>
+                    <button type="button" id="sofrito-share" aria-label="Share Sofrito Studio" class="text-zinc-400 hover:text-zinc-200 transition-colors" title="Share this site">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                                        </button>
+                </div>
             </div>
-            <!-- Explore Column -->
+            <!-- Explore -->
             <div>
                 <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 font-sans">Explore</h4>
-                <ul class="space-y-3 text-sm font-sans">
+                <ul class="space-y-2 text-sm font-sans">
                     <li><a href="#offer" class="text-zinc-400 hover:text-zinc-200 transition-colors">The Sprint</a></li>
                     <li><a href="#faq" class="text-zinc-400 hover:text-zinc-200 transition-colors">FAQ</a></li>
                     <li><a href="#apply" class="text-zinc-400 hover:text-zinc-200 transition-colors">Apply for Founding</a></li>
                     <li><a href="/partners" class="text-zinc-400 hover:text-zinc-200 transition-colors">Partners — get $100 per referral</a></li>
                 </ul>
-                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 mt-8 font-sans">For Food Businesses</h4>
-                <ul class="space-y-3 text-sm font-sans">
+            </div>
+            <!-- For food businesses -->
+            <div>
+                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 font-sans">For Food Businesses</h4>
+                <ul class="space-y-2 text-sm font-sans">
                     <li><a href="/food-truck-branding" class="text-zinc-400 hover:text-zinc-200 transition-colors">Food Truck Branding &amp; Websites</a></li>
                     <li><a href="/specialty-food-websites" class="text-zinc-400 hover:text-zinc-200 transition-colors">Specialty Food Websites</a></li>
                     <li><a href="/pos-locked-websites" class="text-zinc-400 hover:text-zinc-200 transition-colors">POS-Locked Websites</a></li>
                     <li><a href="/cottage-food-brand-identity" class="text-zinc-400 hover:text-zinc-200 transition-colors">Cottage Food Brand Identity</a></li>
                 </ul>
-                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 mt-8 font-sans">Demo Sites</h4>
-                <ul class="space-y-3 text-sm font-sans">
+            </div>
+            <!-- Demos + legal -->
+            <div>
+                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 font-sans">Demo Sites</h4>
+                <ul class="space-y-2 text-sm font-sans">
                     <li><a href="/demos/smoke-and-steel" class="text-zinc-400 hover:text-zinc-200 transition-colors">Smoke &amp; Steel BBQ</a></li>
                     <li><a href="/demos/mamas-sofrito" class="text-zinc-400 hover:text-zinc-200 transition-colors">Mama&rsquo;s Sofrito</a></li>
                     <li><a href="/demos/cocina-de-fuego" class="text-zinc-400 hover:text-zinc-200 transition-colors">Cocina de Fuego</a></li>
                 </ul>
-            </div>
-            <!-- Legal Column -->
-            <div>
-                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 font-sans">Legal</h4>
-                <ul class="space-y-3 text-sm font-sans">
+                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 font-sans mt-8">Legal</h4>
+                <ul class="space-y-2 text-sm font-sans">
                     <li><a href="/terms" class="text-zinc-400 hover:text-zinc-200 transition-colors">Terms of Service</a></li>
                     <li><a href="/privacy" class="text-zinc-400 hover:text-zinc-200 transition-colors">Privacy Policy</a></li>
                 </ul>
-            </div>
-            <!-- Social Column -->
-            <div class="md:text-right">
-                <h4 class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-4 font-sans">Follow</h4>
-                <div class="flex md:justify-end gap-4">
-                    <a href="https://instagram.com/pr.sofritostudio" aria-label="Instagram" class="text-zinc-400 hover:text-zinc-200 transition-colors">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><circle cx="12" cy="12" r="5"/><circle cx="17.5" cy="6.5" r="1.5"/></svg>
-                    </a>
-                    <a href="https://facebook.com/sofritostudio" aria-label="Facebook" class="text-zinc-400 hover:text-zinc-200 transition-colors">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-                    </a>
-                    <button type="button" id="sofrito-share" aria-label="Share Sofrito Studio" class="text-zinc-400 hover:text-zinc-200 transition-colors" title="Share this site">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                    </button>
-                </div>
             </div>
         </div>
         <div class="border-t border-white/5 pt-6 text-center md:text-left md:flex md:justify-between md:items-center">
