@@ -40,7 +40,7 @@ import { enqueueEmail, enqueueWebhook, tiktokTrack, processEmailMessage, process
 import { createStripeCheckoutSession, getStripeCheckoutSession, handleStripeWebhook, handleInvoiceStatus, handleInvoiceReconcile, handleInvoiceTrigger } from './lib/billing.js';
 import { handleCalendlyWebhook } from './lib/booking.js';
 import { handlePartnerSignup, handlePartnerClick, handlePartnerPayouts, normalizeRefCode } from './lib/affiliates.js';
-import { handleUnbilledFinalSweep, handleBookingSafetyNet, handleCheckoutSafetyNet, handleSecondCheckoutNudge, runSessionAutomations, runLeadAutomations, weeklyDigest, handleFlowGenerate, getAbCache, putAbCache, getRunningPageTestId, abTestTerminated, terminatePageAbTestsOnce } from './lib/automations.js';
+import { handleUnbilledFinalSweep, handleBookingSafetyNet, handleCheckoutSafetyNet, handleSecondCheckoutNudge, runSessionAutomations, runPostDeliveryAutomations, runLeadAutomations, weeklyDigest, handleFlowGenerate, getAbCache, putAbCache, getRunningPageTestId, abTestTerminated, terminatePageAbTestsOnce } from './lib/automations.js';
 
 // ------------------------------------------------------------
 // Public routes
@@ -1303,6 +1303,12 @@ const PRETTY_URLS = {
       await runSessionAutomations(env);
     } catch (e) {
       console.error('session automation failed', e.message);
+    }
+
+    try {
+      await runPostDeliveryAutomations(env);
+    } catch (e) {
+      console.error('post-delivery automation failed', e.message);
     }
 
     // ── Checkout safety net ──

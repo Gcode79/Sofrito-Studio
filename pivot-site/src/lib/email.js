@@ -15,6 +15,7 @@ import bookingNudge from '../emails/booking-nudge.html';
 import disputeNotify from '../emails/dispute-notify.html';
 import followUpDay1 from '../emails/follow-up-day1.html';
 import followUpDay30 from '../emails/follow-up-day30.html';
+import postDeliveryCheckin from '../emails/post-delivery-checkin.html';
 import followUpLeadReminder from '../emails/follow-up-lead-reminder.html';
 import formConfirm from '../emails/form-confirm.html';
 import foundingApplicationAck from '../emails/founding-application-ack.html';
@@ -51,6 +52,7 @@ const REPO_EMAIL_TEMPLATES = Object.freeze({
   'dispute-notify.html': disputeNotify,
   'follow-up-day1.html': followUpDay1,
   'follow-up-day30.html': followUpDay30,
+  'post-delivery-checkin.html': postDeliveryCheckin,
   'follow-up-lead-reminder.html': followUpLeadReminder,
   'form-confirm.html': formConfirm,
   'founding-application-ack.html': foundingApplicationAck,

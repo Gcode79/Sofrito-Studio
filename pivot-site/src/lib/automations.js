@@ -414,6 +414,58 @@ async function runWonLeadFallbacks(env) {
 // business day and is flagged promise-breached after two. Deduped per lead via
 // emails_sent (template name + lead id), so each stage fires once. Reuses the
 // hourly runLeadAutomations cycle; the breach also emits a webhook.
+// Post-delivery check-in (MER-019). One email per lead, a week after the final
+// files went out, once the final invoice is paid. No testimonial ask here: the
+// day-30 follow-up already asks for a reflection. Bounded to files delivered in
+// the last 60 days, so the first run after deploy does not mail old customers.
+// Calendar days, not business days. Fail-soft per row: one bad row is logged
+// and the rest still go out.
+export const POST_DELIVERY_DELAY_DAYS = 7;
+export const POST_DELIVERY_LOOKBACK_DAYS = 60;
+
+export async function runPostDeliveryAutomations(env, nowMs = Date.now()) {
+  const DAY = 86400000;
+  const notAfter = new Date(nowMs - POST_DELIVERY_DELAY_DAYS * DAY).toISOString();
+  const notBefore = new Date(nowMs - POST_DELIVERY_LOOKBACK_DAYS * DAY).toISOString();
+  const rows = await env.DB.prepare(
+    `SELECT i.id AS invoice_id, i.files_delivered_at, p.id AS project_id, p.name AS project_name,
+            l.id AS lead_id, l.name AS lead_name, l.email AS lead_email
+       FROM invoices i
+       JOIN projects p ON p.id = i.project_id
+       JOIN leads l ON l.id = p.lead_id
+      WHERE i.milestone = 'final' AND i.status = 'paid' AND i.files_delivered_at IS NOT NULL
+        AND julianday(i.files_delivered_at) <= julianday(?)
+        AND julianday(i.files_delivered_at) >= julianday(?)
+        AND l.email IS NOT NULL AND l.email != ''
+        AND lower(l.email) NOT LIKE '%@example.%'
+      ORDER BY i.files_delivered_at ASC
+      LIMIT 50`
+  ).bind(notAfter, notBefore).all();
+  let queued = 0;
+  for (const row of rows.results || []) {
+    try {
+      if (await sentAlready(env, 'post-delivery-checkin.html', row.lead_id)) continue;
+      await enqueueEmail(env, {
+        kind: 'email',
+        to: row.lead_email,
+        template: 'post-delivery-checkin.html',
+        subject: 'Checking in after delivery — Sofrito Studio',
+        data: {
+          lead: { name: row.lead_name || 'there' },
+          project: { name: row.project_name || 'your project' },
+          siteUrl: env.SITE_URL || '',
+        },
+        lead_id: row.lead_id,
+        metadata: { invoice_id: row.invoice_id, project_id: row.project_id },
+      });
+      queued += 1;
+    } catch (e) {
+      console.error('post-delivery check-in failed', row.lead_id, e.message);
+    }
+  }
+  return { queued };
+}
+
 export async function runFoundingSla(env, nowMs = Date.now()) {
   const rows = await env.DB.prepare(
     `SELECT id, created_at, name, email, business_name
