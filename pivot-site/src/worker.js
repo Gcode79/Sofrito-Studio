@@ -325,7 +325,7 @@ async function handleApiLead(request, env, ctx) {
       kind: 'email',
       to: lead.email,
       template: 'lead_acknowledgement.html',
-      subject: 'Thanks for reaching out - Sofrito Studio',
+      subject: 'Thanks for reaching out — Sofrito Studio',
       data: { name: lead.name, checkout_status_text: checkoutStatusText, checkout_action: checkoutAction },
       lead_id: lead.id,
     },
