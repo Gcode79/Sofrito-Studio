@@ -386,10 +386,10 @@ button.fq-answer:hover{border-color:rgba(251,146,60,.6)}
                 <input class="fq-input" id="fq-name" type="text" autocomplete="name" placeholder="e.g. Maria Delgado">
                 <label class="fq-label" for="fq-biz">Business name</label>
                 <input class="fq-input" id="fq-biz" type="text" placeholder="e.g. Delgado's Kitchen" autocomplete="organization">
-                <label class="fq-label" for="fq-email">Email — where the audit goes</label>
+                <label class="fq-label" for="fq-email">Email — where we'll reply</label>
                 <input class="fq-input" id="fq-email" type="email" autocomplete="email" placeholder="you@yourbusiness.com">
                 <div id="fq-turnstile" style="margin-top:14px"></div>
-                <button class="fq-send" id="fq-send-btn">Send my answers — get the free audit</button>
+                <button class="fq-send" id="fq-send-btn">Send my answers</button>
                 <p class="fq-note" id="fq-send-status" role="status" style="display:none"></p>
                 <p class="fq-fine">Your answers go straight to Sofrito Studio when you press send — no email app opens. We reply by email — that's the only channel we use.</p>
                 <button class="fq-back" id="fq-restart-btn" style="display:block">&#8635; Start over</button>
@@ -1241,7 +1241,7 @@ $("fq-send-btn").onclick=function(){
   var total=window.__fqTotal||0, pk=window.__fqPicks||[];
   function showStatus(msg,ok){ status.textContent=msg; status.style.display="block"; status.style.color=ok?"#4ade80":"#f87171"; }
   if(!name){ showStatus("Add your name so we know whose audit this is.",false); return; }
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showStatus("That email doesn't look right \u2014 the audit is sent there, so check it and try again.",false); return; }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showStatus("That email doesn't look right \u2014 we'll reply there, so check it and try again.",false); return; }
   var token=fqTurnstileToken||(document.querySelector('#fq-turnstile textarea[name="cf-turnstile-response"]')||{}).value;
   if(!token){ showStatus("Complete the quick verification check above, then press send again.",false); return; }
   var lines=QUESTIONS.map(function(it,i){var ai=pk[i];return (i+1)+". "+it.q+"\n   -> "+(ai!=null?it.a[ai][0]:"(skipped)");}).join("\n");
@@ -1252,12 +1252,12 @@ $("fq-send-btn").onclick=function(){
   .then(function(r){
     if(!r.ok){ throw new Error(r.data && r.data.error ? r.data.error : "send failed"); }
     if(r.data && r.data.duplicate===true){
-      btn.textContent="Already sent \u2014 your free audit is on its way";
-      showStatus("Already received \u2014 your answers are in. The free audit goes to "+email+" \u2014 keep an eye on that inbox.",true);
+      btn.textContent="Already received \u2014 we'll reply within one business day";
+      showStatus("Already received \u2014 your answers are in. We'll reply to "+email+" within one business day.",true);
       return;
     }
-    btn.textContent="Sent \u2014 your free audit is on its way";
-    showStatus("Your answers are in. The free audit goes to "+email+" \u2014 keep an eye on that inbox.",true);
+    btn.textContent="Sent \u2014 we'll reply within one business day";
+    showStatus("Your answers are in. We'll reply to "+email+" within one business day.",true);
   })
   .catch(function(err){
     btn.disabled=false; btn.textContent=original;

@@ -103,10 +103,10 @@
           <input class="fi" id="f-name" required type="text" autocomplete="name" placeholder="e.g. Maria Delgado">
           <label class="fl" for="f-biz">Business name (optional)</label>
           <input class="fi" id="f-biz" type="text" placeholder="e.g. Delgado's Kitchen" autocomplete="organization">
-          <label class="fl" for="f-email">Email — where the audit goes</label>
+          <label class="fl" for="f-email">Email — where we'll reply</label>
           <input class="fi" id="f-email" required type="email" autocomplete="email" placeholder="you@yourbusiness.com">
           <div id="quiz-turnstile" style="margin-top:14px"></div>
-          <button class="send" id="btn-send" type="submit">Send my answers — get the free audit</button>
+          <button class="send" id="btn-send" type="submit">Send my answers</button>
         </form>
         <p class="fineprint" id="send-status" role="status" aria-live="polite"></p>
         <a class="alt" href="/">Or see what Sofrito Studio does first</a>
@@ -256,8 +256,8 @@ $("quiz-request").onsubmit = async function(event) {
     return;
   }
   status.textContent = testMode ? "Test request recorded." : (receipt.duplicate === true
-      ? "Already received \u2014 your audit request is in. No need to send it again."
-      : "Your audit request was received.");
+      ? "Already received \u2014 your answers are in. We'll reply within one business day. No need to send them again."
+      : "Your answers are in. We'll reply within one business day.");
   trackQuiz("quiz_lead_accepted");
 };
 </script>
