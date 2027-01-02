@@ -186,6 +186,6 @@ test('fail-soft: one failing queue send does not stop the other leads', async ()
 
 test('copy: the check-in makes no testimonial ask, no results claim, and no bare 48-hour turnaround', () => {
   const html = readFileSync(new URL('../src/emails/post-delivery-checkin.html', import.meta.url), 'utf8');
-  assert.equal(/testimonial|review|case study|results?|increase|%/i.test(html), false);
+  assert.equal(/testimonial|review|case study|results?|increase|%|reflect|reference|quote|share your|write us/i.test(html), false);
   assert.equal(/48 hours/.test(html), false);
 });

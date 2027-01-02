@@ -89,7 +89,12 @@ Stripe hosted checkout and Calendly (external, covered by the checkout-status wo
 
 ## Gaps and exact locations
 
-**G1 — Audit promise has no delivery path (P1, P2). Highest priority.**
+**G1 — RESOLVED (owner decision, 2027-01-02): the owner delivers the quiz audit.**
+Decision: every quiz submission is answered by hello@sofritostudio.com within one business day, written from the answers and the site. No template posing as an audit. Until that path is built and proven, the quiz promises only the reply time.
+Applied: arrival and delivery-time wording removed from `index.html` (quiz form, status text) and `quiz.html` (submit label, email label, success text). Now: "We'll reply within one business day." Guard: `tests/quiz-copy-promises.test.mjs`.
+What backs the promise today: each contact lead is inserted with status `new`, and the owner is notified at intake (`new-lead-notify.html`). A "24h follow-up needed" reminder goes to the owner for any lead still `new` after one day (`runLeadAutomations`). Neither enforces a business-day deadline: a Friday submission gets its reminder Saturday, and nothing escalates on Monday. Business-day escalation for quiz leads is not built; add it only if the owner asks.
+
+Original finding (kept for the record): 
 The customer is told "The free audit goes to {email} — keep an eye on that inbox" (`index.html` L1256) and "Sent — your free audit is on its way" (`index.html` L1255, L1259). The standalone quiz makes the same promise at `quiz.html` L106, L109, and L259–260. The only automated mail is `form-confirm.html` ("We received your message"). No audit email template exists in `src/emails/`, and `ops/sops/standalone-quiz.md` does not describe audit delivery. Either a documented manual delivery step with an SLA, or an automated audit email, is needed. Writing the audit content is creative work: **owner decision**. Until then the copy overpromises.
 
 **G3 — Refusal messages read like success (P1, P2, P3, P6). Minor copy.**
@@ -114,3 +119,8 @@ A partner's referral code and link appear only on the page (`partners.html` L238
 - Test leads (`test_mode`) get no delivery.
 - Owner-facing notification failures do not block the customer acknowledgement (durable outbox).
 - `/api/lead` has no customer-facing caller. The route is a Zapier integration, not a form. Not a gap.
+
+## Decisions recorded (2027-01-02)
+
+- **Quiz audit (G1):** the owner delivers it, with a reply within one business day. Copy now promises only that. See G1 above.
+- **Post-delivery check-in (MER-019):** no testimonial ask. The day-30 follow-up is the one reflection request, and a second ask would spend it. The check-in stays a check-in. The guard in `tests/post-delivery-checkin.test.mjs` now fails on any reflection, reference, quote, or "share your" wording.
